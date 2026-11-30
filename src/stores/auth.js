@@ -3,7 +3,8 @@
 // Responsibilities:
 // - Hold the current user, access token presence, and auth status.
 // - Orchestrate login/logout and session bootstrap flows via authService.
-// - Keep token storage in sync (sessionStorage via tokenStorage adapter).
+// - Keep token storage in sync (localStorage via tokenStorage adapter, shared
+//   by every tab) and follow token changes made by other tabs.
 //
 // It does NOT keep passwords. Login input lives in component-local state only
 // until the request completes. State changes happen directly in actions / via
@@ -12,8 +13,13 @@
 import { defineStore } from 'pinia'
 import authService from '../services/authService'
 import profileService from '../services/profileService'
-import { getToken, setToken, clearToken } from '../lib/tokenStorage'
+import { getToken, setToken, clearToken, peekTokenClaims } from '../lib/tokenStorage'
 import { toApiError } from '../lib/apiError'
+
+/**
+ * What a token change from another tab means for this tab.
+ * @typedef {'unchanged'|'renewed'|'logged-in'|'logged-out'|'switched'} TokenSyncResult
+ */
 
 /** @typedef {import('../services/authService').Role} Role */
 /** @typedef {import('../services/authService').AuthUser} AuthUser */
@@ -52,7 +58,7 @@ export const useAuthStore = defineStore('auth', {
 
   actions: {
     /**
-     * Stores the token and user in state and in sessionStorage.
+     * Stores the token and user in state and in localStorage.
      * @param {{ token?: string|null, user?: AuthUser|Profile|null }} session
      */
     setSession({ token, user }) {
@@ -134,6 +140,41 @@ export const useAuthStore = defineStore('auth', {
     // Called when the Axios layer detects an invalidated session (401).
     handleInvalidSession() {
       this.clearSession()
+    },
+
+    /**
+     * Applies a token that another tab wrote to the shared storage. Only the
+     * in-memory state changes here; storage already holds the new value, so
+     * nothing is written back (that would echo between tabs). The caller
+     * (main.js) resets other stores and navigates based on the result.
+     *
+     * Accounts are compared by the userId claim, read without verification;
+     * it only decides whether to reload the profile.
+     * @param {string|null} token - The token now in storage
+     * @returns {TokenSyncResult}
+     */
+    syncFromStorage(token) {
+      const next = token || null
+      if (next === this.token) return 'unchanged'
+      const previous = this.token
+      if (!next) {
+        this.$patch({ token: null, user: null })
+        return 'logged-out'
+      }
+      if (!previous) {
+        this.$patch({ token: next, user: null })
+        return 'logged-in'
+      }
+      const previousClaims = peekTokenClaims(previous)
+      const previousId = this.user ? this.user.id : previousClaims && previousClaims.userId
+      const nextClaims = peekTokenClaims(next)
+      if (previousId !== undefined && previousId !== null && nextClaims && nextClaims.userId === previousId) {
+        // Same account, renewed token: keep the loaded user.
+        this.token = next
+        return 'renewed'
+      }
+      this.$patch({ token: next, user: null })
+      return 'switched'
     }
   }
 })
