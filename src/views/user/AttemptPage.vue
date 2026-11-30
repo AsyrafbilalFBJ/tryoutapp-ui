@@ -14,6 +14,9 @@
 //    passed opens the "Time is up" dialog straight away.
 //  - An attempt that is already finalized (409, or status not IN_PROGRESS)
 //    redirects to the answer review of that attempt.
+//  - Session expired mid-attempt (401): main.js sends the learner to login
+//    with a redirect back here, without the "leave?" prompt. On return, the
+//    attempt reloads and answers whose save failed are sent again.
 //
 // After a successful submit:
 //  - When the backend reports is_feedback === false, the required feedback
@@ -24,6 +27,7 @@ import { computed, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { useAttemptStore } from '../../stores/attempt'
+import { useAuthStore } from '../../stores/auth'
 import { useUiStore } from '../../stores/ui'
 import userService from '../../services/userService'
 import StatePanel from '../../components/StatePanel.vue'
@@ -38,6 +42,7 @@ import ConfirmDialog from '../../components/ConfirmDialog.vue'
 const route = useRoute()
 const router = useRouter()
 const store = useAttemptStore()
+const authStore = useAuthStore()
 const uiStore = useUiStore()
 
 const {
@@ -80,10 +85,31 @@ const feedbackSubmitting = ref(false)
 async function load() {
   try {
     await store.loadAttempt(attemptId.value, { kind: kind.value })
-    if (status.value && status.value !== 'IN_PROGRESS') goToExplanations()
+    if (status.value && status.value !== 'IN_PROGRESS') {
+      goToExplanations()
+      return
+    }
+    await resendUnsaved()
   } catch (e) {
     // 409 means the attempt is already finalized. Other errors are shown by StatePanel.
     if (e && e.status === 409) goToExplanations()
+  }
+}
+
+/**
+ * Sends answers whose save failed before the reload (typically because the
+ * session expired) and tells the learner how it went.
+ */
+async function resendUnsaved() {
+  const { resent, failed } = await store.resendFailedAnswers()
+  if (failed) {
+    uiStore.error(
+      store.isExpiredByClock
+        ? `${failed} jawaban terakhir tidak tersimpan karena waktu Try Out sudah habis.`
+        : `${failed} jawaban belum tersimpan. Pilih Coba lagi pada soal yang ditandai gagal.`
+    )
+  } else if (resent) {
+    uiStore.success(`${resent} jawaban yang tertunda sudah tersimpan.`)
   }
 }
 
@@ -132,7 +158,10 @@ async function onSelect(optionId) {
   if (!question || answeringLocked.value) return
   try {
     await store.selectAnswer(question.id, optionId)
-  } catch {
+  } catch (e) {
+    // 401: the session expired; main.js redirects to login and the answer is
+    // sent again on return, so no error toast here.
+    if (e && e.status === 401) return
     uiStore.error('Jawaban belum tersimpan. Pilih Coba lagi pada soal untuk menyimpannya ulang.')
   }
 }
@@ -200,8 +229,10 @@ const confirmMessage = computed(() => {
 })
 
 // Warn before leaving an in-progress attempt. Answers are saved, but the
-// learner may not intend to leave.
+// learner may not intend to leave. No prompt when the session has ended: the
+// app is sending them to login and they cannot stay anyway.
 onBeforeRouteLeave(() => {
+  if (!authStore.isAuthenticated) return true
   if (!submitted.value && status.value === 'IN_PROGRESS') {
     return window.confirm('Tinggalkan pengerjaan ini? Jawaban yang sudah tersimpan tetap aman dan kamu bisa melanjutkannya nanti.')
   }

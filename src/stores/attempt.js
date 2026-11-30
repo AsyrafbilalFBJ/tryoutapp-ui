@@ -206,6 +206,19 @@ export const useAttemptStore = defineStore('attempt', {
         answers[q.id] = q.selected_option_id || null
         saveStatus[q.id] = q.selected_option_id ? 'saved' : 'idle'
       }
+      // On a same-attempt reload the server copy may be behind the learner:
+      // a save can still be in flight, or may have failed (e.g. the session
+      // expired and they logged in again). Keep the learner's choice for those
+      // questions; failed ones are sent again by resendFailedAnswers().
+      if (preserveView && data.status === 'IN_PROGRESS') {
+        for (const q of questions) {
+          const local = this.saveStatus[q.id]
+          if (local === 'saving' || local === 'error') {
+            answers[q.id] = this.answers[q.id] || null
+            saveStatus[q.id] = local
+          }
+        }
+      }
       this.answers = answers
       this.saveStatus = saveStatus
       // Keep the user on their current question across a same-attempt reload.
@@ -282,6 +295,28 @@ export const useAttemptStore = defineStore('attempt', {
         saveControllers.delete(questionId)
         throw error
       }
+    },
+
+    /**
+     * Retries, one by one, every answer whose last save failed. Used after the
+     * attempt is reloaded, e.g. when the learner comes back after logging in
+     * again because the session expired mid-attempt.
+     * @returns {Promise<{ resent: number, failed: number }>}
+     */
+    async resendFailedAnswers() {
+      if (this.status !== 'IN_PROGRESS') return { resent: 0, failed: 0 }
+      const ids = Object.keys(this.saveStatus)
+        .map(Number)
+        .filter((id) => this.saveStatus[id] === 'error')
+      let failed = 0
+      for (const id of ids) {
+        try {
+          await this.retrySave(id)
+        } catch {
+          failed += 1
+        }
+      }
+      return { resent: ids.length - failed, failed }
     },
 
     /**
