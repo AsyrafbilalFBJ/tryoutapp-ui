@@ -12,3 +12,15 @@ export const ACCESS_TYPE_OPTIONS = [
   { title: 'Free', value: 'FREE' },
   { title: 'Premium', value: 'PREMIUM' }
 ]
+
+/** @type {{ title: string, value: import('../types/api').AssessmentType }[]} */
+export const ASSESSMENT_TYPE_OPTIONS = [
+  { title: 'Try Out', value: 'TRYOUT' },
+  { title: 'Latihan', value: 'LATIHAN' }
+]
+
+/** @type {{ title: string, value: import('../types/api').ReleaseStatus }[]} */
+export const RELEASE_STATUS_OPTIONS = [
+  { title: 'Terbit', value: 'RELEASED' },
+  { title: 'Belum terbit', value: 'UNRELEASED' }
+]

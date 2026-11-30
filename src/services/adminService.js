@@ -84,11 +84,12 @@ export default {
   // ---- Materials ----
 
   /**
-   * @param {PageQuery} [query]
+   * Newest first unless `sort_by`/`sort_dir` are given. Empty filters are not sent.
+   * @param {PageQuery & Partial<import('../types/api').MaterialFilters> & import('../types/api').ListSortQuery} [query]
    * @returns {Promise<import('../types/api').Page<Material>>}
    */
-  async listMaterials(query) {
-    return getEnvelopeData(await http.get('/admin/materials', pageParams(query)))
+  async listMaterials({ page = 1, limit = 20, ...rest } = {}) {
+    return getEnvelopeData(await http.get('/admin/materials', { params: compact({ page, limit, ...rest }) }))
   },
 
   /**
@@ -147,9 +148,12 @@ export default {
 
   // ---- Assessments ----
 
-  /** @param {PageQuery} [query] */
-  async listAssessments(query) {
-    return getEnvelopeData(await http.get('/admin/assessments', pageParams(query)))
+  /**
+   * Newest first unless `sort_by`/`sort_dir` are given. Empty filters are not sent.
+   * @param {PageQuery & Partial<import('../types/api').AssessmentFilters> & import('../types/api').ListSortQuery} [query]
+   */
+  async listAssessments({ page = 1, limit = 20, ...rest } = {}) {
+    return getEnvelopeData(await http.get('/admin/assessments', { params: compact({ page, limit, ...rest }) }))
   },
 
   /** @param {number|string} id */
@@ -216,8 +220,9 @@ export default {
   // ---- Feedback ----
 
   /**
-   * Newest first. `summary` covers every row that matches the filters.
-   * @param {PageQuery & import('../types/api').FeedbackFilters} [query]
+   * Newest first unless `sort_by`/`sort_dir` are given. `summary` covers every
+   * row that matches the filters.
+   * @param {PageQuery & import('../types/api').FeedbackFilters & import('../types/api').ListSortQuery} [query]
    * @returns {Promise<import('../types/api').FeedbackPage>}
    */
   async listFeedback({ page = 1, limit = 20, ...filters } = {}) {

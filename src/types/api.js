@@ -264,4 +264,39 @@
  * @typedef {Page<FeedbackEntry> & { summary: { total: number, average_rating: number|null } }} FeedbackPage
  */
 
+/** @typedef {'RELEASED'|'UNRELEASED'} ReleaseStatus */
+/** @typedef {'asc'|'desc'} SortDir */
+
+/**
+ * Sort chosen in an admin table. `by: null` means the backend default
+ * (newest first).
+ * @typedef {Object} SortState
+ * @property {string|null} by - Backend `sort_by` key
+ * @property {SortDir|null} dir
+ */
+
+/**
+ * @typedef {Object} ListSortQuery
+ * @property {string} [sort_by]
+ * @property {SortDir} [sort_dir]
+ */
+
+/**
+ * Admin materials list filters. `q` searches the title.
+ * @typedef {Object} MaterialFilters
+ * @property {SectionType|null} type
+ * @property {AccessType|null} access_type
+ * @property {ReleaseStatus|null} status
+ * @property {string|null} q
+ */
+
+/**
+ * Admin assessments list filters. `q` searches the title.
+ * @typedef {Object} AssessmentFilters
+ * @property {AssessmentType|null} type
+ * @property {AccessType|null} access_type
+ * @property {ReleaseStatus|null} status
+ * @property {string|null} q
+ */
+
 export {}

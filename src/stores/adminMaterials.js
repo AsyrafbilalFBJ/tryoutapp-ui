@@ -1,9 +1,20 @@
-// Admin materials store: list, upload, detail, metadata edit, delete, and
-// release/unrelease.
+// Admin materials store: filterable, sortable list, upload, detail, metadata
+// edit, delete, and release/unrelease. Filters and sort live here so they
+// survive a trip to the detail page and apply to every reload.
 import { defineStore } from 'pinia'
 import adminService from '../services/adminService'
+import { defaultSort, nextSort, sortParams } from '../lib/listSort'
 
 /** @typedef {import('../types/api').Material} Material */
+/** @typedef {import('../types/api').MaterialFilters} MaterialFilters */
+
+/** Id of the newest list request; older responses are dropped. */
+let latestRequest = 0
+
+/** @returns {MaterialFilters} */
+function emptyFilters() {
+  return { type: null, access_type: null, status: null, q: null }
+}
 
 export const useAdminMaterialsStore = defineStore('adminMaterials', {
   state: () => ({
@@ -11,6 +22,10 @@ export const useAdminMaterialsStore = defineStore('adminMaterials', {
     items: [],
     /** @type {import('../types/api').Pagination} */
     pagination: { page: 1, limit: 20, total: 0, totalPages: 0 },
+    /** @type {MaterialFilters} */
+    filters: emptyFilters(),
+    /** @type {import('../types/api').SortState} */
+    sort: defaultSort(),
     loading: false,
     uploading: false,
     saving: false,
@@ -18,19 +33,49 @@ export const useAdminMaterialsStore = defineStore('adminMaterials', {
   }),
 
   actions: {
-    /** @param {import('../types/api').PageQuery} [query] */
+    /**
+     * Loads one page with the current filters and sort.
+     * @param {import('../types/api').PageQuery} [query]
+     */
     async fetchList({ page = 1, limit = 20 } = {}) {
+      const request = ++latestRequest
       this.loading = true
       this.error = ''
       try {
-        const data = await adminService.listMaterials({ page, limit })
+        const data = await adminService.listMaterials({ page, limit, ...this.filters, ...sortParams(this.sort) })
+        if (request !== latestRequest) return
         this.items = data.items || []
         this.pagination = data.pagination || this.pagination
       } catch (error) {
-        this.error = error.message
+        if (request === latestRequest) this.error = error.message
       } finally {
-        this.loading = false
+        if (request === latestRequest) this.loading = false
       }
+    },
+
+    /**
+     * Merges `patch` into the filters and reloads from page 1.
+     * @param {Partial<MaterialFilters>} patch
+     */
+    async applyFilters(patch) {
+      this.filters = { ...this.filters, ...patch }
+      await this.fetchList({ page: 1, limit: this.pagination.limit })
+    },
+
+    /**
+     * Advances the sort cycle of `key` and reloads from page 1.
+     * @param {string} key - Backend `sort_by` key
+     */
+    async applySort(key) {
+      this.sort = nextSort(this.sort, key)
+      await this.fetchList({ page: 1, limit: this.pagination.limit })
+    },
+
+    /** Clears filters and sort. */
+    async resetFilters() {
+      this.filters = emptyFilters()
+      this.sort = defaultSort()
+      await this.fetchList({ page: 1, limit: this.pagination.limit })
     },
 
     /**
