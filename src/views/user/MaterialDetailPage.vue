@@ -1,8 +1,10 @@
 <script setup>
-// Material content. The detail response embeds a signed file URL that expires
-// in about 60 seconds. The PDF is shown inline with a download button; "Reload"
-// refetches the detail for a fresh URL. A 403 means the material is Premium and
-// the user is Free (e.g. opened by direct URL), so we point them to Premium.
+// Material content: a YouTube video, a PDF, or both. The detail response
+// embeds a signed file URL that expires in about 60 seconds. The PDF is shown
+// inline with a download button; "Reload" refetches the detail for a fresh
+// URL. The video plays from the embed URL the backend builds. A 403 means the
+// material is Premium and the user is Free (e.g. opened by direct URL), so we
+// point them to Premium.
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useMaterialsStore } from '../../stores/materials'
@@ -10,6 +12,7 @@ import { useUiStore } from '../../stores/ui'
 import PageHeader from '../../components/PageHeader.vue'
 import StatePanel from '../../components/StatePanel.vue'
 import StatusChip from '../../components/StatusChip.vue'
+import YouTubeEmbed from '../../components/YouTubeEmbed.vue'
 import { formatBytes, formatDate } from '../../lib/format'
 
 const route = useRoute()
@@ -111,9 +114,18 @@ onMounted(load)
 
         <v-divider class="my-6" />
 
+        <!-- Video -->
+        <section v-if="material.video" aria-label="Video materi" :class="{ 'mb-8': material.file }">
+          <YouTubeEmbed
+            :embed-url="material.video.embed_url"
+            :watch-url="material.video.url"
+            :title="`Video materi ${material.title}`"
+          />
+        </section>
+
         <!-- File info and actions -->
-        <div class="d-flex align-center justify-space-between flex-wrap ga-3 mb-4">
-          <div v-if="material.file" class="d-flex flex-wrap align-center gc-4 gr-1 text-body-small text-medium-emphasis file-meta">
+        <div v-if="material.file" class="d-flex align-center justify-space-between flex-wrap ga-3 mb-4">
+          <div class="d-flex flex-wrap align-center gc-4 gr-1 text-body-small text-medium-emphasis file-meta">
             <span class="d-inline-flex align-center ga-1 file-meta__name">
               <v-icon icon="mdi-file-document-outline" size="16" />
               <span class="text-truncate">{{ material.file.original_filename }}</span>
@@ -123,7 +135,6 @@ onMounted(load)
           </div>
           <div class="d-flex flex-wrap ga-2">
             <v-btn
-              v-if="material.file"
               variant="text"
               prepend-icon="mdi-refresh"
               :loading="refreshing"
@@ -132,7 +143,7 @@ onMounted(load)
               Muat ulang
             </v-btn>
             <v-btn
-              v-if="material.file && material.file.url"
+              v-if="material.file.url"
               variant="tonal"
               color="primary"
               prepend-icon="mdi-download"
@@ -154,8 +165,8 @@ onMounted(load)
             Pratinjau hanya tersedia untuk file PDF. Tekan "Unduh" untuk membuka file ini.
           </v-alert>
         </template>
-        <p v-else class="text-body-medium text-medium-emphasis mb-0">
-          Materi ini belum punya file. Coba buka lagi nanti.
+        <p v-else-if="!material.video" class="text-body-medium text-medium-emphasis mb-0">
+          Materi ini belum punya isi. Coba buka lagi nanti.
         </p>
       </v-card>
     </StatePanel>

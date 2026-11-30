@@ -78,6 +78,15 @@
  */
 
 /**
+ * YouTube video of a material. The backend validates the link and builds
+ * `embed_url` from the parsed id.
+ * @typedef {Object} MaterialVideo
+ * @property {string} video_id - 11-character YouTube id
+ * @property {string} url - Canonical https://www.youtube.com/watch?v=<id> link
+ * @property {string} embed_url - https://www.youtube-nocookie.com/embed/<id>
+ */
+
+/**
  * @typedef {Object} Material
  * @property {number} id
  * @property {string} title
@@ -87,7 +96,8 @@
  * @property {number|boolean} [is_released]
  * @property {string} created_at
  * @property {string} updated_at
- * @property {FileInfo} [file] - Detail responses only
+ * @property {FileInfo|null} [file] - Detail responses only; null for a video-only material
+ * @property {MaterialVideo|null} [video] - Detail responses only; null when no YouTube link is set
  */
 
 /**

@@ -3,10 +3,11 @@
 // The list filters by section type, access, and release status, searches the
 // title (on Enter or the Cari button), and sorts by clicking a column header.
 // Filtering and sorting run on the server.
-// Upload takes a PDF (validated by the backend), a title, a required section
-// type (TWK/TIU/TKP), an optional description, and the access type.
+// Upload takes a title, a required section type (TWK/TIU/TKP), an optional
+// description, the access type, and the content: a PDF, a YouTube link, or
+// both. At least one is required; the backend validates both.
 // Release and unrelease ask for confirmation first.
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
 import { useForm } from 'vee-validate'
@@ -18,7 +19,7 @@ import StatusChip from '../../components/StatusChip.vue'
 import ConfirmDialog from '../../components/ConfirmDialog.vue'
 import SortableTh from '../../components/SortableTh.vue'
 import AppTextField from '../../components/form/AppTextField.vue'
-import { compose, required, maxLength } from '../../lib/validators'
+import { compose, required, maxLength, youtubeUrl } from '../../lib/validators'
 import { formatDate, isReleased } from '../../lib/format'
 import { ACCESS_TYPE_OPTIONS, RELEASE_STATUS_OPTIONS, SECTION_TYPE_OPTIONS } from '../../lib/options'
 
@@ -82,9 +83,13 @@ const accessType = ref('FREE')
 const fileError = ref('')
 const typeError = ref('')
 
-const { handleSubmit, resetForm } = useForm({
-  initialValues: { title: '', description: '' }
+const { handleSubmit, resetForm, values } = useForm({
+  initialValues: { title: '', description: '', video_url: '' }
 })
+// The "PDF or link" error clears as soon as either one is filled in.
+watch(() => values.video_url, () => { fileError.value = '' })
+
+const videoUrlRule = youtubeUrl('Masukkan link video YouTube yang valid, misalnya https://youtu.be/xxxxxxxxxxx.')
 
 /** @param {number} [page=1] */
 function load(page = 1) {
@@ -103,10 +108,11 @@ function openUpload() {
 
 const onUpload = handleSubmit(async (formValues) => {
   const picked = Array.isArray(file.value) ? file.value[0] : file.value
+  const videoUrl = (formValues.video_url || '').trim()
   fileError.value = ''
   typeError.value = sectionType.value ? '' : 'Pilih TWK, TIU, atau TKP.'
-  if (!picked) fileError.value = 'Pilih file PDF.'
-  else if (picked.size > MAX_BYTES) fileError.value = 'Ukuran PDF lebih dari 25 MB. Pilih file yang lebih kecil.'
+  if (!picked && !videoUrl) fileError.value = 'Pilih file PDF atau isi link YouTube.'
+  else if (picked && picked.size > MAX_BYTES) fileError.value = 'Ukuran PDF lebih dari 25 MB. Pilih file yang lebih kecil.'
   if (fileError.value || typeError.value) return
 
   try {
@@ -115,7 +121,8 @@ const onUpload = handleSubmit(async (formValues) => {
       description: formValues.description,
       type: /** @type {SectionType} */ (sectionType.value),
       access_type: accessType.value,
-      file: picked
+      file: picked || null,
+      video_url: videoUrl || null
     })
     uiStore.success('Materi diunggah.')
     showUpload.value = false
@@ -190,7 +197,7 @@ onMounted(() => load(1))
 
 <template>
   <div>
-    <PageHeader title="Materi" subtitle="Materi belajar dalam format PDF. Terbitkan materi agar bisa dilihat pengguna.">
+    <PageHeader title="Materi" subtitle="Materi belajar berupa PDF, video YouTube, atau keduanya. Terbitkan materi agar bisa dilihat pengguna.">
       <template #actions>
         <v-btn color="primary" prepend-icon="mdi-upload" @click="openUpload">Unggah materi</v-btn>
       </template>
@@ -371,14 +378,22 @@ onMounted(() => load(1))
             </section>
 
             <section aria-labelledby="material-upload-file" class="mt-2">
-              <h3 id="material-upload-file" class="text-title-small mb-3">File</h3>
+              <h3 id="material-upload-file" class="text-title-small mb-1">Isi materi</h3>
+              <p class="text-body-small text-medium-emphasis mb-3">Isi minimal salah satu: file PDF atau link YouTube.</p>
               <v-file-input
                 v-model="file"
                 accept="application/pdf"
-                label="File PDF (maks. 25 MB)"
+                label="File PDF (opsional, maks. 25 MB)"
                 prepend-icon=""
                 prepend-inner-icon="mdi-file-pdf-box"
                 :error-messages="fileError ? [fileError] : []"
+                @update:model-value="fileError = ''"
+              />
+              <AppTextField
+                name="video_url"
+                label="Link YouTube (opsional)"
+                type="url"
+                :rules="videoUrlRule"
               />
             </section>
 

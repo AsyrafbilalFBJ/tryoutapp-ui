@@ -1,8 +1,10 @@
 <script setup>
-// Admin material detail. GET /admin/materials/:id returns the material and its
-// file with a signed URL (60 seconds). The PDF is embedded inline; "Reload
-// file" mints a fresh URL. "Edit details" updates title, description, type,
-// and access type; the file itself cannot be replaced.
+// Admin material detail. GET /admin/materials/:id returns the material, its
+// file (or null) with a signed URL (60 seconds), and its YouTube video (or
+// null). The video and the PDF are embedded inline; "Reload file" mints a
+// fresh PDF URL. "Edit details" updates title, description, type, access
+// type, and the YouTube link; the file itself cannot be replaced. The link
+// cannot be removed from a material that has no PDF.
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAdminMaterialsStore } from '../../stores/adminMaterials'
@@ -10,8 +12,10 @@ import { useUiStore } from '../../stores/ui'
 import PageHeader from '../../components/PageHeader.vue'
 import StatePanel from '../../components/StatePanel.vue'
 import StatusChip from '../../components/StatusChip.vue'
+import YouTubeEmbed from '../../components/YouTubeEmbed.vue'
 import { formatBytes, formatDate, isReleased } from '../../lib/format'
 import { ACCESS_TYPE_OPTIONS, SECTION_TYPE_OPTIONS } from '../../lib/options'
+import { isYoutubeUrl } from '../../lib/validators'
 
 /** @typedef {import('../../types/api').Material} Material */
 
@@ -30,13 +34,23 @@ const refreshingFile = ref(false)
 
 const editOpen = ref(false)
 const saving = ref(false)
-const editForm = ref({ title: '', description: '', type: 'TWK', access_type: 'FREE' })
+const editForm = ref({ title: '', description: '', type: 'TWK', access_type: 'FREE', video_url: '' })
 const titleError = computed(() => {
   const title = editForm.value.title.trim()
   if (!title) return 'Masukkan judul materi.'
   if (title.length > 255) return 'Judul maksimal 255 karakter.'
   return ''
 })
+const videoError = computed(() => {
+  const url = (editForm.value.video_url || '').trim()
+  if (!url) {
+    return material.value && !material.value.file
+      ? 'Materi ini tidak punya PDF, jadi link YouTube wajib diisi.'
+      : ''
+  }
+  return isYoutubeUrl(url) ? '' : 'Masukkan link video YouTube yang valid, misalnya https://youtu.be/xxxxxxxxxxx.'
+})
+const hasEditError = computed(() => Boolean(titleError.value || videoError.value))
 
 /**
  * @param {Material|null} m
@@ -76,20 +90,22 @@ function openEdit() {
     title: material.value.title,
     description: material.value.description || '',
     type: material.value.type,
-    access_type: material.value.access_type
+    access_type: material.value.access_type,
+    video_url: material.value.video ? material.value.video.url : ''
   }
   editOpen.value = true
 }
 
 async function saveEdit() {
-  if (titleError.value || !material.value) return
+  if (hasEditError.value || !material.value) return
   saving.value = true
   try {
     const updated = await store.update(material.value.id, {
       title: editForm.value.title.trim(),
       description: editForm.value.description.trim() || null,
       type: editForm.value.type,
-      access_type: editForm.value.access_type
+      access_type: editForm.value.access_type,
+      video_url: (editForm.value.video_url || '').trim() || null
     })
     material.value = updated
     if (updated.file && updated.file.url) fileUrl.value = updated.file.url
@@ -107,7 +123,7 @@ onMounted(load)
 
 <template>
   <div>
-    <PageHeader title="Detail materi" subtitle="Informasi materi dan pratinjau file PDF.">
+    <PageHeader title="Detail materi" subtitle="Informasi materi, video YouTube, dan pratinjau file PDF.">
       <template #actions>
         <v-btn v-if="material" variant="tonal" color="primary" prepend-icon="mdi-pencil-outline" @click="openEdit">
           Ubah detail
@@ -144,14 +160,38 @@ onMounted(load)
 
         <v-divider class="mt-1 mb-5" />
 
-        <div class="d-flex flex-wrap align-center justify-space-between ga-3 mb-4">
+        <section v-if="material.video" aria-labelledby="material-detail-video" class="mb-6">
+          <div class="d-flex flex-wrap align-center justify-space-between ga-3 mb-4">
+            <div class="d-flex align-center ga-3 material-detail__file">
+              <v-avatar color="surface-light" rounded="lg" size="44">
+                <v-icon icon="mdi-youtube" color="primary" />
+              </v-avatar>
+              <div class="material-detail__file">
+                <h3 id="material-detail-video" class="text-title-medium">Video</h3>
+                <a
+                  :href="material.video.url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="text-body-small text-medium-emphasis text-break"
+                >{{ material.video.url }}</a>
+              </div>
+            </div>
+          </div>
+          <YouTubeEmbed
+            :embed-url="material.video.embed_url"
+            :watch-url="material.video.url"
+            :title="`Video materi ${material.title}`"
+          />
+        </section>
+
+        <div v-if="material.file" class="d-flex flex-wrap align-center justify-space-between ga-3 mb-4">
           <div class="d-flex align-center ga-3 material-detail__file">
             <v-avatar color="surface-light" rounded="lg" size="44">
               <v-icon icon="mdi-file-pdf-box" color="primary" />
             </v-avatar>
             <div class="material-detail__file">
               <h3 class="text-title-medium">File</h3>
-              <div v-if="material.file" class="d-flex flex-wrap gc-3 text-body-small text-medium-emphasis">
+              <div class="d-flex flex-wrap gc-3 text-body-small text-medium-emphasis">
                 <span class="text-break">{{ material.file.original_filename }}</span>
                 <span>{{ material.file.mime_type }}</span>
                 <span>{{ formatBytes(material.file.size) }}</span>
@@ -159,7 +199,6 @@ onMounted(load)
             </div>
           </div>
           <v-btn
-            v-if="material.file"
             variant="text"
             color="primary"
             prepend-icon="mdi-refresh"
@@ -181,7 +220,7 @@ onMounted(load)
             Pratinjau langsung hanya tersedia untuk file PDF.
           </v-alert>
         </template>
-        <p v-else class="text-body-medium text-medium-emphasis mb-0">Belum ada file terlampir.</p>
+        <p v-else-if="!material.video" class="text-body-medium text-medium-emphasis mb-0">Belum ada file atau video.</p>
       </v-card>
     </StatePanel>
 
@@ -215,9 +254,24 @@ onMounted(load)
               />
             </section>
 
+            <section aria-labelledby="material-edit-video" class="mt-2">
+              <h3 id="material-edit-video" class="text-title-small mb-3">Video</h3>
+              <v-text-field
+                v-model="editForm.video_url"
+                label="Link YouTube (opsional)"
+                type="url"
+                prepend-inner-icon="mdi-youtube"
+                clearable
+                :hint="material && material.file ? 'Kosongkan untuk menghapus video.' : ''"
+                persistent-hint
+                :error-messages="videoError ? [videoError] : []"
+                @click:clear="editForm.video_url = ''"
+              />
+            </section>
+
             <div class="d-flex justify-end ga-2 mt-2">
               <v-btn variant="text" :disabled="saving" @click="editOpen = false">Batal</v-btn>
-              <v-btn type="submit" color="primary" variant="flat" :loading="saving" :disabled="Boolean(titleError)">
+              <v-btn type="submit" color="primary" variant="flat" :loading="saving" :disabled="hasEditError">
                 Simpan perubahan
               </v-btn>
             </div>
