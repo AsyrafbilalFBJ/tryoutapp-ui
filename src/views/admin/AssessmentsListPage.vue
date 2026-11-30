@@ -1,7 +1,8 @@
 <script setup>
 // Admin assessments list. Shows type, access, question count, release state.
-// Release is blocked by the backend (409) until a question package exists.
-import { onMounted, ref } from 'vue'
+// Release and unrelease ask for confirmation first. Release is blocked by the
+// backend (409) until a question package exists.
+import { computed, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
 import { useAdminAssessmentsStore } from '../../stores/adminAssessments'
@@ -9,6 +10,7 @@ import { useUiStore } from '../../stores/ui'
 import PageHeader from '../../components/PageHeader.vue'
 import StatePanel from '../../components/StatePanel.vue'
 import StatusChip from '../../components/StatusChip.vue'
+import ConfirmDialog from '../../components/ConfirmDialog.vue'
 import { formatDate, isReleased } from '../../lib/format'
 
 /**
@@ -34,11 +36,34 @@ function load(page = 1) {
   store.fetchList({ page, limit: pagination.value.limit })
 }
 
+const releaseConfirmOpen = ref(false)
+/**
+ * Row waiting for release/unrelease confirmation.
+ * @type {import('vue').Ref<AdminAssessmentRow|null>}
+ */
+const releaseTarget = ref(null)
+/** Release state of the target when the dialog opened, so its text does not flip while closing. */
+const releaseTargetIsReleased = ref(false)
+const releaseConfirmMessage = computed(() => {
+  const title = releaseTarget.value ? releaseTarget.value.title : ''
+  return releaseTargetIsReleased.value
+    ? `Apakah yakin untuk membatalkan penerbitan “${title}”? Pengguna tidak akan bisa melihat dan mengerjakan paket soal ini.`
+    : `Apakah yakin untuk menerbitkan “${title}”? Paket soal akan langsung terlihat oleh pengguna.`
+})
+
 /** @param {AdminAssessmentRow} item */
-async function toggleRelease(item) {
+function askToggleRelease(item) {
+  releaseTarget.value = item
+  releaseTargetIsReleased.value = isReleased(item.is_released)
+  releaseConfirmOpen.value = true
+}
+
+async function confirmToggleRelease() {
+  const item = releaseTarget.value
+  if (!item || togglingId.value !== null) return
   togglingId.value = item.id
   try {
-    const next = !isReleased(item.is_released)
+    const next = !releaseTargetIsReleased.value
     await store.setReleased(item.id, next)
     uiStore.success(next ? 'Paket soal diterbitkan.' : 'Paket soal batal diterbitkan.')
   } catch (e) {
@@ -46,6 +71,7 @@ async function toggleRelease(item) {
     uiStore.error(e.message)
   } finally {
     togglingId.value = null
+    releaseConfirmOpen.value = false
   }
 }
 
@@ -127,7 +153,7 @@ onMounted(() => load(1))
                       :icon="isReleased(a.is_released) ? 'mdi-publish-off' : 'mdi-publish'"
                       :color="isReleased(a.is_released) ? 'warning' : 'success'"
                       :aria-label="`${isReleased(a.is_released) ? 'Batalkan terbit' : 'Terbitkan'} ${a.title}`"
-                      @click="toggleRelease(a)"
+                      @click="askToggleRelease(a)"
                     />
                   </template>
                 </v-tooltip>
@@ -146,6 +172,16 @@ onMounted(() => load(1))
         </div>
       </v-card>
     </StatePanel>
+
+    <ConfirmDialog
+      v-model="releaseConfirmOpen"
+      :title="releaseTargetIsReleased ? 'Batalkan terbit paket soal?' : 'Terbitkan paket soal?'"
+      :message="releaseConfirmMessage"
+      :confirm-text="releaseTargetIsReleased ? 'Batalkan terbit' : 'Terbitkan'"
+      :confirm-color="releaseTargetIsReleased ? 'warning' : 'success'"
+      :loading="togglingId !== null"
+      @confirm="confirmToggleRelease"
+    />
   </div>
 </template>
 

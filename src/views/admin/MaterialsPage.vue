@@ -2,7 +2,8 @@
 // Admin materials: list, upload, release/unrelease, and delete.
 // Upload takes a PDF (validated by the backend), a title, a required section
 // type (TWK/TIU/TKP), an optional description, and the access type.
-import { onMounted, ref } from 'vue'
+// Release and unrelease ask for confirmation first.
+import { computed, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
 import { useForm } from 'vee-validate'
@@ -78,14 +79,39 @@ const onUpload = handleSubmit(async (formValues) => {
   }
 })
 
+const releaseConfirmOpen = ref(false)
+const releasing = ref(false)
+/** @type {import('vue').Ref<Material|null>} */
+const releaseTarget = ref(null)
+/** Release state of the target when the dialog opened, so its text does not flip while closing. */
+const releaseTargetIsReleased = ref(false)
+const releaseConfirmMessage = computed(() => {
+  const title = releaseTarget.value ? releaseTarget.value.title : ''
+  return releaseTargetIsReleased.value
+    ? `Apakah yakin untuk membatalkan penerbitan materi “${title}”? Pengguna tidak akan bisa membuka materi ini.`
+    : `Apakah yakin untuk menerbitkan materi “${title}”? Materi akan langsung terlihat oleh pengguna.`
+})
+
 /** @param {Material} item */
-async function toggleRelease(item) {
+function askToggleRelease(item) {
+  releaseTarget.value = item
+  releaseTargetIsReleased.value = isReleased(item.is_released)
+  releaseConfirmOpen.value = true
+}
+
+async function confirmToggleRelease() {
+  const item = releaseTarget.value
+  if (!item || releasing.value) return
+  releasing.value = true
   try {
-    const next = !isReleased(item.is_released)
+    const next = !releaseTargetIsReleased.value
     await store.setReleased(item.id, next)
     uiStore.success(next ? 'Materi diterbitkan.' : 'Terbit materi dibatalkan.')
   } catch (e) {
     uiStore.error(e.message)
+  } finally {
+    releasing.value = false
+    releaseConfirmOpen.value = false
   }
 }
 
@@ -172,10 +198,11 @@ onMounted(() => load(1))
                       v-bind="tip"
                       size="small"
                       variant="text"
-                      :icon="isReleased(m.is_released) ? 'mdi-eye-off-outline' : 'mdi-check-circle-outline'"
+                      :loading="releasing && releaseTarget?.id === m.id"
+                      :icon="isReleased(m.is_released) ? 'mdi-publish-off' : 'mdi-publish'"
                       :color="isReleased(m.is_released) ? 'warning' : 'success'"
-                      :aria-label="isReleased(m.is_released) ? 'Batalkan terbit materi' : 'Terbitkan materi'"
-                      @click="toggleRelease(m)"
+                      :aria-label="`${isReleased(m.is_released) ? 'Batalkan terbit' : 'Terbitkan'} materi ${m.title}`"
+                      @click="askToggleRelease(m)"
                     />
                   </template>
                 </v-tooltip>
@@ -265,6 +292,16 @@ onMounted(() => load(1))
       confirm-text="Hapus"
       :loading="deleting"
       @confirm="doDelete"
+    />
+
+    <ConfirmDialog
+      v-model="releaseConfirmOpen"
+      :title="releaseTargetIsReleased ? 'Batalkan terbit materi?' : 'Terbitkan materi?'"
+      :message="releaseConfirmMessage"
+      :confirm-text="releaseTargetIsReleased ? 'Batalkan terbit' : 'Terbitkan'"
+      :confirm-color="releaseTargetIsReleased ? 'warning' : 'success'"
+      :loading="releasing"
+      @confirm="confirmToggleRelease"
     />
   </div>
 </template>

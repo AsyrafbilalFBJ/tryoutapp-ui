@@ -32,6 +32,23 @@ function load(page = 1) {
   store.fetchList(kind.value, { page, limit: slice.value.pagination.limit })
 }
 
+/**
+ * Rating as shown on a card, Indonesian decimal comma ("4,5").
+ * @param {number|null|undefined} value
+ * @returns {string}
+ */
+function formatRating(value) {
+  return Number(value || 0).toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+}
+
+/**
+ * @param {AssessmentSummary} assessment
+ * @returns {boolean} True when the package has at least one feedback
+ */
+function hasRating(assessment) {
+  return Number(assessment.feedback_count) > 0 && assessment.avg_rating !== null && assessment.avg_rating !== undefined
+}
+
 /** @param {AssessmentSummary} assessment */
 async function open(assessment) {
   if (await guard(assessment)) router.push(`/app/${kind.value}/${assessment.id}`)
@@ -85,6 +102,18 @@ watch(kind, () => load(1))
               <span v-if="isTryout && a.duration_minutes" class="d-flex align-center ga-1">
                 <v-icon icon="mdi-timer-outline" size="16" />
                 {{ a.duration_minutes }} menit
+              </span>
+              <span v-if="hasRating(a)" class="d-flex align-center ga-1">
+                <v-icon icon="mdi-star" size="16" color="premium" aria-hidden="true" />
+                <span class="d-sr-only">Rating {{ formatRating(a.avg_rating) }} dari 5, {{ a.feedback_count }} ulasan</span>
+                <span aria-hidden="true">
+                  <span class="font-weight-bold text-high-emphasis">{{ formatRating(a.avg_rating) }}</span>
+                  ({{ a.feedback_count }} ulasan)
+                </span>
+              </span>
+              <span v-else class="d-flex align-center ga-1">
+                <v-icon icon="mdi-star-outline" size="16" aria-hidden="true" />
+                Belum ada rating
               </span>
               <span v-if="isLocked(a)" class="d-flex align-center ga-1 ms-auto text-premium-ink font-weight-bold">
                 <v-icon icon="mdi-lock-outline" size="16" />

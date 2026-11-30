@@ -99,6 +99,8 @@
  * @property {AccessType} access_type
  * @property {number|null} duration_minutes
  * @property {number} question_count
+ * @property {number|null} [avg_rating] - Mean feedback rating (1 to 5, one decimal); null without feedback. List responses only
+ * @property {number} [feedback_count] - Number of feedbacks. List responses only
  */
 
 /**

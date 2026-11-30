@@ -14,8 +14,14 @@
 //    refresh and route re-entry and cannot extend the backend deadline.
 //  - kind ('latihan' | 'tryout') and timed are taken from the loaded attempt /
 //    assessment, not hard-coded per page.
+//  - An answer can be cleared (unselect) by saving null; it goes through the
+//    same sequence/abort protection as a selection.
+//  - Questions can be marked for review. Marks are frontend-only, persisted in
+//    localStorage per attempt (lib/attemptMarks), and removed once the attempt
+//    is finalized.
 import { defineStore } from 'pinia'
 import userService from '../services/userService'
+import { clearAttemptMarks, readAttemptMarks, writeAttemptMarks } from '../lib/attemptMarks'
 
 /** @typedef {import('../types/api').AssessmentKind} AssessmentKind */
 /** @typedef {import('../types/api').AttemptState} AttemptState */
@@ -38,6 +44,7 @@ import userService from '../services/userService'
  * @property {AttemptQuestion[]} questions
  * @property {Record<number, number|null>} answers - questionId to selected_option_id (null if unanswered)
  * @property {Record<number, SaveStatus>} saveStatus - questionId to save status
+ * @property {Record<number, true>} marked - questionId of each question marked for review
  * @property {number} activeIndex
  * @property {string|Date|null} expiredAt - Try Out deadline from the backend
  * @property {number} clockOffsetMs - serverNow - clientNow, applied to the local clock
@@ -59,6 +66,7 @@ function freshState() {
     questions: [], // [{ id, number, type, text, attachment, options:[...] }]
     answers: {}, // questionId -> selected_option_id (null if unanswered)
     saveStatus: {}, // questionId -> 'idle'|'saving'|'saved'|'error'
+    marked: {}, // questionId -> true, for questions marked for review
     activeIndex: 0,
 
     // Timer bookkeeping (Try Out only).
@@ -101,6 +109,9 @@ export const useAttemptStore = defineStore('attempt', {
     /** @returns {number[]} Display numbers of unanswered questions */
     unansweredNumbers: (state) =>
       state.questions.filter((q) => !state.answers[q.id]).map((q) => q.number),
+    /** @returns {number[]} Display numbers of questions marked for review */
+    markedNumbers: (state) =>
+      state.questions.filter((q) => state.marked[q.id]).map((q) => q.number),
     /** @returns {(questionId: number) => boolean} */
     isAnswered: (state) => (questionId) => Boolean(state.answers[questionId]),
     /** @returns {(questionId: number) => SaveStatus} */
@@ -133,8 +144,13 @@ export const useAttemptStore = defineStore('attempt', {
       return Math.max(0, Math.floor((new Date(this.expiredAt).getTime() - this.serverNow()) / 1000))
     },
 
-    /** Aborts in-flight saves and restores the initial state. */
+    /**
+     * Aborts in-flight saves and restores the initial state. Stored marks of a
+     * finalized attempt are removed; those of an in-progress attempt are kept
+     * so the learner finds them on return.
+     */
     reset() {
+      if (this.attemptId && this.status && this.status !== 'IN_PROGRESS') clearAttemptMarks(this.attemptId)
       saveSeq.clear()
       for (const c of saveControllers.values()) {
         try {
@@ -208,6 +224,19 @@ export const useAttemptStore = defineStore('attempt', {
       }
       this.answers = answers
       this.saveStatus = saveStatus
+
+      // Marks only matter while the attempt is open. Ids that no longer belong
+      // to this attempt's questions are dropped.
+      /** @type {Record<number, true>} */
+      const marked = {}
+      if (data.status === 'IN_PROGRESS') {
+        const ids = new Set(questions.map((q) => q.id))
+        for (const id of readAttemptMarks(data.attempt_id)) if (ids.has(id)) marked[id] = true
+      } else {
+        clearAttemptMarks(data.attempt_id)
+      }
+      this.marked = marked
+
       // Keep the user on their current question across a same-attempt reload.
       if (!preserveView) {
         this.activeIndex = 0
@@ -231,23 +260,29 @@ export const useAttemptStore = defineStore('attempt', {
     },
 
     /**
-     * Saves a single answer. Optimistically reflects the selection in the UI
-     * but only marks it 'saved' once the backend confirms. Protects against
-     * races where a slower earlier request would otherwise land after a newer
-     * one. Does nothing unless the attempt is IN_PROGRESS.
+     * Saves a single answer, or clears it when `optionId` is null (unselect).
+     * Optimistically reflects the change in the UI but only marks it 'saved'
+     * once the backend confirms. Protects against races where a slower earlier
+     * request would otherwise land after a newer one. Does nothing unless the
+     * attempt is IN_PROGRESS.
      * @param {number} questionId
-     * @param {number} optionId
+     * @param {number|null} optionId - null clears the answer
      * @throws {import('../lib/apiError').ApiError} When the latest save for this question fails
      */
     async selectAnswer(questionId, optionId) {
       if (this.status !== 'IN_PROGRESS') return
+      const nextValue = optionId || null
+      const currentValue = this.answers[questionId] || null
+      const currentStatus = this.saveStatus[questionId] || 'idle'
       // One click on an option's radio also bubbles to its card, so the same
-      // selection can arrive twice. Skip it while it is saving or saved; an
-      // 'error' status still goes through so Retry works.
-      const currentStatus = this.saveStatus[questionId]
-      if (this.answers[questionId] === optionId && (currentStatus === 'saving' || currentStatus === 'saved')) return
-      // Reflect the selection immediately for responsiveness.
-      this.answers = { ...this.answers, [questionId]: optionId }
+      // change can arrive twice. Skip it while it is saving or saved; an
+      // 'error' status still goes through so Retry works. Clearing a question
+      // that was never answered is a no-op too.
+      if (currentValue === nextValue && currentStatus !== 'error') {
+        if (currentStatus === 'saving' || currentStatus === 'saved' || nextValue === null) return
+      }
+      // Reflect the change immediately for responsiveness.
+      this.answers = { ...this.answers, [questionId]: nextValue }
 
       // Abort any in-flight save for this same question.
       const prevController = saveControllers.get(questionId)
@@ -266,7 +301,7 @@ export const useAttemptStore = defineStore('attempt', {
 
       this.saveStatus = { ...this.saveStatus, [questionId]: 'saving' }
       try {
-        await userService.saveAnswer(this.attemptId, questionId, optionId, {
+        await userService.saveAnswer(this.attemptId, questionId, nextValue, {
           signal: controller.signal
         })
         // Only the latest request for this question may finalize status.
@@ -285,12 +320,36 @@ export const useAttemptStore = defineStore('attempt', {
     },
 
     /**
-     * Retries a failed save using the currently selected option.
+     * Retries a failed save with the learner's latest intent: the selected
+     * option, or null when the failed save was a clear.
      * @param {number} questionId
      */
     async retrySave(questionId) {
-      const optionId = this.answers[questionId]
-      if (optionId) await this.selectAnswer(questionId, optionId)
+      if (this.saveStatus[questionId] !== 'error') return
+      await this.selectAnswer(questionId, this.answers[questionId] || null)
+    },
+
+    /**
+     * Marks or unmarks a question for review. Only while IN_PROGRESS.
+     * @param {number} questionId
+     */
+    toggleMark(questionId) {
+      if (this.status !== 'IN_PROGRESS' || !this.attemptId) return
+      const marked = { ...this.marked }
+      if (marked[questionId]) delete marked[questionId]
+      else marked[questionId] = true
+      this.marked = marked
+      writeAttemptMarks(this.attemptId, Object.keys(marked).map(Number))
+    },
+
+    /**
+     * Drops the stored marks of a finalized attempt (the current one by default).
+     * @param {number|string|null} [attemptId]
+     */
+    clearMarks(attemptId = this.attemptId) {
+      if (attemptId === null || attemptId === undefined) return
+      clearAttemptMarks(attemptId)
+      if (String(attemptId) === String(this.attemptId)) this.marked = {}
     },
 
     /**
@@ -309,6 +368,7 @@ export const useAttemptStore = defineStore('attempt', {
         this.result = data.result || null
         this.isFeedback = data.is_feedback
         this.status = (data.result && data.result.status) || 'COMPLETED'
+        this.clearMarks()
         return data
       } finally {
         this.submitting = false
