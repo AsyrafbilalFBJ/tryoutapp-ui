@@ -32,7 +32,7 @@ const props = defineProps({
         <v-icon icon="mdi-crown" color="navy" />
       </v-avatar>
       <div class="invoice-summary__plan">
-        <div class="text-title-medium">{{ plan ? plan.title : 'Tryout App Premium' }}</div>
+        <div class="text-title-medium">{{ plan ? plan.title : 'JurusCPNS Premium' }}</div>
         <!-- duration_description is backend-built HTML, e.g. "tahun <small>(365 hari)</small>". -->
         <div v-if="plan" class="text-body-small text-medium-emphasis" v-html="plan.duration_description" />
       </div>

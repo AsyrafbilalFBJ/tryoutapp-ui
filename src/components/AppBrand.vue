@@ -1,44 +1,46 @@
 <script setup>
-// Brand mark: a filled LJK answer bubble next to the wordmark. Purely
-// presentational; wrap it in a link where it should navigate.
+// Brand mark: the JurusCPNS logo image. Purely presentational; wrap it in a
+// link where it should navigate. The logo files are trimmed copies of the
+// originals in this folder (Logo-JurusCPNS-*-nobg.png) without the padding.
+import { computed } from 'vue'
+import logoColor from '../assets/logo-juruscpns.png'
+import logoWhite from '../assets/logo-juruscpns-white.png'
 
 /**
  * @typedef {Object} AppBrandProps
- * @property {string} [tag] - Optional small tag after the wordmark, e.g. "Admin"
- * @property {boolean} [onDark] - Light wordmark for dark backgrounds
+ * @property {string} [tag] - Optional small tag after the logo, e.g. "Admin"
+ * @property {boolean} [onDark] - White logo for dark backgrounds
+ * @property {number} [height] - Logo height in pixels
  */
 
-defineProps({
+/** @type {AppBrandProps} */
+const props = defineProps({
   tag: { type: String, default: '' },
-  onDark: { type: Boolean, default: false }
+  onDark: { type: Boolean, default: false },
+  height: { type: Number, default: 36 }
 })
+
+/** @type {import('vue').ComputedRef<string>} */
+const src = computed(() => (props.onDark ? logoWhite : logoColor))
 </script>
 
 <template>
-  <span class="app-brand d-inline-flex align-center ga-2" :class="{ 'app-brand--on-dark': onDark }">
-    <span class="app-bubble app-bubble--filled app-brand__mark" aria-hidden="true">T</span>
-    <span class="app-brand__word">Tryout App</span>
-    <v-chip v-if="tag" size="x-small" color="primary" variant="tonal" class="ms-1">{{ tag }}</v-chip>
+  <span class="app-brand d-inline-flex align-center ga-2">
+    <img
+      :src="src"
+      alt="JurusCPNS"
+      class="app-brand__logo"
+      :style="{ height: `${props.height}px` }"
+      decoding="async"
+    />
+    <v-chip v-if="props.tag" size="x-small" color="primary" variant="tonal" class="ms-1">{{ props.tag }}</v-chip>
   </span>
 </template>
 
 <style scoped>
-.app-brand__mark {
-  --app-bubble-size: 30px;
-  font-size: 0.9375rem;
-  font-weight: 760;
-  box-shadow: inset 0 0 0 3px rgb(255 255 255 / 0.22);
-}
-
-.app-brand__word {
-  font-size: 1.125rem;
-  font-weight: 740;
-  letter-spacing: -0.02em;
-  color: rgb(var(--app-navy));
-  white-space: nowrap;
-}
-
-.app-brand--on-dark .app-brand__word {
-  color: #fff;
+.app-brand__logo {
+  display: block;
+  width: auto;
+  flex: none;
 }
 </style>

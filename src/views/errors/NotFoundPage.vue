@@ -8,7 +8,7 @@ import AppBrand from '../../components/AppBrand.vue'
   <v-app>
     <div class="d-flex flex-column flex-grow-1">
       <header class="app-content px-4 pt-6">
-        <RouterLink to="/" class="d-inline-flex text-decoration-none" aria-label="Tryout App, halaman utama">
+        <RouterLink to="/" class="d-inline-flex text-decoration-none" aria-label="JurusCPNS, halaman utama">
           <AppBrand />
         </RouterLink>
       </header>

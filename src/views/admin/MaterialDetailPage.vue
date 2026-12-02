@@ -3,8 +3,9 @@
 // file (or null) with a signed URL (60 seconds), and its YouTube video (or
 // null). The video and the PDF are embedded inline; "Reload file" mints a
 // fresh PDF URL. "Edit details" updates title, description, type, access
-// type, and the YouTube link; the file itself cannot be replaced. The link
-// cannot be removed from a material that has no PDF.
+// type, the YouTube link, and the PDF: pick a file to replace (or add) it, or
+// mark the current one for removal. After saving, the material must still
+// have a PDF or a YouTube link; the backend enforces the same rule.
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAdminMaterialsStore } from '../../stores/adminMaterials'
@@ -18,6 +19,9 @@ import { ACCESS_TYPE_OPTIONS, SECTION_TYPE_OPTIONS } from '../../lib/options'
 import { isYoutubeUrl } from '../../lib/validators'
 
 /** @typedef {import('../../types/api').Material} Material */
+
+/** Same limit as the upload form and the backend (MAX_MATERIAL_SIZE). */
+const MAX_PDF_BYTES = 25 * 1024 * 1024
 
 const route = useRoute()
 const router = useRouter()
@@ -35,6 +39,26 @@ const refreshingFile = ref(false)
 const editOpen = ref(false)
 const saving = ref(false)
 const editForm = ref({ title: '', description: '', type: 'TWK', access_type: 'FREE', video_url: '' })
+/** Vuetify's file input may hand back a single File or an array. @type {import('vue').Ref<File|File[]|null>} */
+const editFile = ref(null)
+/** True when the admin marked the current PDF for removal. */
+const removeFile = ref(false)
+
+/** @type {import('vue').ComputedRef<File|null>} */
+const pickedFile = computed(() => (Array.isArray(editFile.value) ? editFile.value[0] || null : editFile.value))
+/** Whether the material will still have a PDF once the edit is saved. */
+const hasFileAfterSave = computed(() => {
+  if (pickedFile.value) return true
+  if (removeFile.value) return false
+  return Boolean(material.value && material.value.file)
+})
+const fileError = computed(() => {
+  const picked = pickedFile.value
+  if (!picked) return ''
+  if (picked.type !== 'application/pdf') return 'Pilih file berformat PDF.'
+  if (picked.size > MAX_PDF_BYTES) return 'Ukuran PDF lebih dari 25 MB. Pilih file yang lebih kecil.'
+  return ''
+})
 const titleError = computed(() => {
   const title = editForm.value.title.trim()
   if (!title) return 'Masukkan judul materi.'
@@ -44,13 +68,20 @@ const titleError = computed(() => {
 const videoError = computed(() => {
   const url = (editForm.value.video_url || '').trim()
   if (!url) {
-    return material.value && !material.value.file
-      ? 'Materi ini tidak punya PDF, jadi link YouTube wajib diisi.'
-      : ''
+    if (hasFileAfterSave.value) return ''
+    return removeFile.value
+      ? 'Isi link YouTube untuk menghapus PDF. Materi butuh PDF atau video.'
+      : 'Materi ini tidak punya PDF, jadi link YouTube wajib diisi.'
   }
   return isYoutubeUrl(url) ? '' : 'Masukkan link video YouTube yang valid, misalnya https://youtu.be/xxxxxxxxxxx.'
 })
-const hasEditError = computed(() => Boolean(titleError.value || videoError.value))
+const hasEditError = computed(() => Boolean(titleError.value || videoError.value || fileError.value))
+
+/** Marks the current PDF for removal; a picked replacement is dropped. */
+function markFileForRemoval() {
+  editFile.value = null
+  removeFile.value = true
+}
 
 /**
  * @param {Material|null} m
@@ -93,6 +124,8 @@ function openEdit() {
     access_type: material.value.access_type,
     video_url: material.value.video ? material.value.video.url : ''
   }
+  editFile.value = null
+  removeFile.value = false
   editOpen.value = true
 }
 
@@ -105,10 +138,12 @@ async function saveEdit() {
       description: editForm.value.description.trim() || null,
       type: editForm.value.type,
       access_type: editForm.value.access_type,
-      video_url: (editForm.value.video_url || '').trim() || null
+      video_url: (editForm.value.video_url || '').trim() || null,
+      ...(pickedFile.value ? { file: pickedFile.value } : {}),
+      ...(removeFile.value ? { remove_file: true } : {})
     })
     material.value = updated
-    if (updated.file && updated.file.url) fileUrl.value = updated.file.url
+    fileUrl.value = updated.file && updated.file.url ? updated.file.url : ''
     editOpen.value = false
     uiStore.success('Detail materi disimpan.')
   } catch (e) {
@@ -224,7 +259,7 @@ onMounted(load)
       </v-card>
     </StatePanel>
 
-    <v-dialog v-model="editOpen" max-width="560" :persistent="saving">
+    <v-dialog v-model="editOpen" max-width="560" scrollable :persistent="saving">
       <v-card class="pa-3">
         <v-card-title class="text-title-large text-wrap">Ubah detail materi</v-card-title>
         <v-card-text>
@@ -254,6 +289,63 @@ onMounted(load)
               />
             </section>
 
+            <section aria-labelledby="material-edit-file" class="mt-2">
+              <h3 id="material-edit-file" class="text-title-small mb-3">File PDF</h3>
+
+              <div
+                v-if="material && material.file"
+                class="d-flex flex-wrap align-center justify-space-between ga-2 pa-3 mb-4 border rounded-lg"
+                :class="{ 'material-edit__file--removed': removeFile }"
+              >
+                <div class="d-flex align-center ga-3 material-detail__file">
+                  <v-icon :icon="removeFile ? 'mdi-file-remove-outline' : 'mdi-file-pdf-box'" :color="removeFile ? 'error' : 'primary'" />
+                  <div class="material-detail__file">
+                    <div class="text-body-medium text-break material-edit__file-name">{{ material.file.original_filename }}</div>
+                    <div class="text-body-small text-medium-emphasis" aria-live="polite">
+                      <template v-if="removeFile">Akan dihapus dari materi saat disimpan.</template>
+                      <template v-else-if="pickedFile">Akan diganti dengan {{ pickedFile.name }}.</template>
+                      <template v-else>File saat ini, {{ formatBytes(material.file.size) }}</template>
+                    </div>
+                  </div>
+                </div>
+                <v-btn
+                  v-if="removeFile"
+                  variant="text"
+                  size="small"
+                  prepend-icon="mdi-undo"
+                  :disabled="saving"
+                  @click="removeFile = false"
+                >
+                  Batalkan hapus
+                </v-btn>
+                <v-btn
+                  v-else
+                  variant="text"
+                  size="small"
+                  color="error"
+                  prepend-icon="mdi-delete-outline"
+                  :disabled="saving"
+                  @click="markFileForRemoval"
+                >
+                  Hapus PDF
+                </v-btn>
+              </div>
+
+              <v-file-input
+                v-if="!removeFile"
+                v-model="editFile"
+                accept="application/pdf"
+                :label="material && material.file ? 'Ganti file PDF (opsional, maks. 25 MB)' : 'Tambah file PDF (opsional, maks. 25 MB)'"
+                prepend-icon=""
+                prepend-inner-icon="mdi-file-upload-outline"
+                :hint="material && material.file ? 'Biarkan kosong jika PDF tidak diganti.' : ''"
+                persistent-hint
+                :disabled="saving"
+                :error-messages="fileError ? [fileError] : []"
+                clearable
+              />
+            </section>
+
             <section aria-labelledby="material-edit-video" class="mt-2">
               <h3 id="material-edit-video" class="text-title-small mb-3">Video</h3>
               <v-text-field
@@ -262,7 +354,7 @@ onMounted(load)
                 type="url"
                 prepend-inner-icon="mdi-youtube"
                 clearable
-                :hint="material && material.file ? 'Kosongkan untuk menghapus video.' : ''"
+                :hint="hasFileAfterSave ? 'Kosongkan untuk menghapus video.' : ''"
                 persistent-hint
                 :error-messages="videoError ? [videoError] : []"
                 @click:clear="editForm.video_url = ''"
@@ -286,6 +378,13 @@ onMounted(load)
 .material-detail__title,
 .material-detail__file {
   min-width: 0;
+}
+.material-edit__file--removed {
+  border-style: dashed !important;
+}
+.material-edit__file--removed .material-edit__file-name {
+  text-decoration: line-through;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 .pdf-frame {
   width: 100%;

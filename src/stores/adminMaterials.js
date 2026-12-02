@@ -103,7 +103,9 @@ export const useAdminMaterialsStore = defineStore('adminMaterials', {
     },
 
     /**
-     * Saves metadata and patches the matching list row in place.
+     * Saves metadata and the PDF, then patches the matching list row in place
+     * from the server response. Only columns the list row already has are
+     * copied, so the `File` object and detail-only fields stay out of the list.
      * @param {number|string} id
      * @param {Parameters<typeof adminService.updateMaterial>[1]} payload
      * @returns {Promise<Material>}
@@ -113,7 +115,11 @@ export const useAdminMaterialsStore = defineStore('adminMaterials', {
       try {
         const updated = await adminService.updateMaterial(id, payload)
         const row = this.items.find((m) => String(m.id) === String(id))
-        if (row) Object.assign(row, payload)
+        if (row) {
+          for (const key of Object.keys(row)) {
+            if (key in updated) row[key] = updated[key]
+          }
+        }
         return updated
       } finally {
         this.saving = false
