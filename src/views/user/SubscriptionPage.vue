@@ -108,7 +108,7 @@ onMounted(reload)
               <v-chip color="premium" variant="flat" size="small" prepend-icon="mdi-crown">Premium</v-chip>
             </div>
             <h2 class="text-headline-small mb-4">
-              {{ premiumPlan ? premiumPlan.title : 'Tryout App Premium' }}
+              {{ premiumPlan ? premiumPlan.title : 'JurusCPNS Premium' }}
             </h2>
 
             <div v-if="premiumPlan" class="mb-6">

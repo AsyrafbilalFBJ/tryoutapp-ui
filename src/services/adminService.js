@@ -11,6 +11,13 @@ import http, { getEnvelopeData } from '../lib/api'
 
 /** @typedef {import('../types/api').PageQuery} PageQuery */
 /** @typedef {import('../types/api').Material} Material */
+/**
+ * @typedef {Partial<Pick<Material, 'title'|'description'|'type'|'access_type'>> & {
+ *   video_url?: string|null,
+ *   file?: File|null,
+ *   remove_file?: boolean
+ * }} MaterialUpdatePayload
+ */
 
 /**
  * @param {PageQuery} [query]
@@ -118,14 +125,27 @@ export default {
   },
 
   /**
-   * Updates metadata and the YouTube link; the file cannot be replaced.
-   * `video_url: null` removes the link.
+   * Updates metadata, the YouTube link, and the PDF. `video_url: null` removes
+   * the link. `file` replaces the PDF and `remove_file: true` removes it; send
+   * at most one of the two. Without either, the request stays JSON; with
+   * either, it is multipart (null becomes an empty string, which the backend
+   * reads as "clear").
    * @param {number|string} id
-   * @param {Partial<Pick<Material, 'title'|'description'|'type'|'access_type'> & { video_url: string|null }>} payload
+   * @param {MaterialUpdatePayload} payload
    * @returns {Promise<Material>}
    */
   async updateMaterial(id, payload) {
-    return getEnvelopeData(await http.patch(`/admin/materials/${id}`, payload))
+    const { file, remove_file: removeFile, ...fields } = payload
+    if (!file && !removeFile) {
+      return getEnvelopeData(await http.patch(`/admin/materials/${id}`, fields))
+    }
+    const form = new FormData()
+    for (const [key, value] of Object.entries(fields)) {
+      if (value !== undefined) form.append(key, value === null ? '' : String(value))
+    }
+    if (file) form.append('file', file)
+    if (removeFile) form.append('remove_file', 'true')
+    return getEnvelopeData(await http.patch(`/admin/materials/${id}`, form))
   },
 
   /**
