@@ -45,7 +45,16 @@ const headers = [
 const sortBy = ref([{ key: 'completed_at', order: /** @type {'asc'|'desc'} */ ('desc') }])
 
 // The chart follows attempt order (oldest first), independent of table sorting.
-const points = computed(() => rows.value.map((r, i) => ({ label: `#${i + 1}`, value: r.total_score })))
+// Each point carries the Try Out name and its result for the hover tooltip.
+/** @type {import('vue').ComputedRef<{ label: string, value: number, title: string, details: string[] }[]>} */
+const points = computed(() =>
+  rows.value.map((r, i) => ({
+    label: `#${i + 1}`,
+    value: r.total_score,
+    title: r.assessment_title || `Try Out #${i + 1}`,
+    details: [`TWK ${r.twk_score} · TIU ${r.tiu_score} · TKP ${r.tkp_score}`, `Selesai ${formatDate(r.completed_at)}`]
+  }))
+)
 
 const summary = computed(() => {
   if (rows.value.length === 0) return null

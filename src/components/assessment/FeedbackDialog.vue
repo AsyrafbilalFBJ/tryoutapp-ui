@@ -78,7 +78,7 @@ function onSubmit() {
       <v-card-title class="text-title-large text-wrap">Beri masukan</v-card-title>
       <v-card-text>
         <p class="text-body-medium text-medium-emphasis mb-5">
-          Beri penilaian untuk paket soal ini agar bisa lanjut ke pembahasan. Kamu cukup mengisinya sekali
+          Beri penilaian untuk paket soal ini agar bisa lanjut ke riwayat pengerjaan. Kamu cukup mengisinya sekali
           untuk setiap paket soal.
         </p>
 

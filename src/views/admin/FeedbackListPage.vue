@@ -1,7 +1,8 @@
 <script setup>
 // Admin feedback list. Learners leave one rating per assessment after
-// finishing it. Filters run on the server; the summary covers every row that
-// matches the filters, not just the current page.
+// finishing it. Filters and sorting (Tanggal, Rating, Kesulitan headers) run
+// on the server; the summary covers every row that matches the filters, not
+// just the current page.
 import { computed, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useAdminFeedbackStore } from '../../stores/adminFeedback'
@@ -9,12 +10,13 @@ import adminService from '../../services/adminService'
 import PageHeader from '../../components/PageHeader.vue'
 import StatePanel from '../../components/StatePanel.vue'
 import StatusChip from '../../components/StatusChip.vue'
+import SortableTh from '../../components/SortableTh.vue'
 import { formatDate } from '../../lib/format'
 
 /** @typedef {import('../../types/api').FeedbackFilters} FeedbackFilters */
 
 const store = useAdminFeedbackStore()
-const { items, pagination, summary, filters, loading, error } = storeToRefs(store)
+const { items, pagination, summary, filters, sort, loading, error } = storeToRefs(store)
 
 /** @type {import('vue').Ref<{ title: string, value: number }[]>} */
 const assessmentOptions = ref([])
@@ -33,6 +35,8 @@ const difficultyOptions = [
 const DIFFICULTY_COLORS = { EASY: 'success', MEDIUM: 'warning', HARD: 'error' }
 
 const hasFilters = computed(() => Object.values(filters.value).some((value) => value !== null && value !== undefined))
+/** Reset also clears a custom sort. */
+const canReset = computed(() => hasFilters.value || sort.value.by !== null)
 
 /**
  * @param {keyof FeedbackFilters} key
@@ -116,7 +120,7 @@ onMounted(() => {
             color="primary"
             prepend-icon="mdi-filter-remove-outline"
             block
-            :disabled="!hasFilters || loading"
+            :disabled="!canReset || loading"
             @click="store.resetFilters()"
           >
             Reset filter
@@ -175,11 +179,11 @@ onMounted(() => {
         <v-table hover>
           <thead>
             <tr>
-              <th>Tanggal</th>
+              <SortableTh label="Tanggal" sort-key="created_at" :sort="sort" :disabled="loading" @sort="store.applySort" />
               <th>Paket soal</th>
               <th>Pengguna</th>
-              <th>Rating</th>
-              <th>Kesulitan</th>
+              <SortableTh label="Rating" sort-key="rating" :sort="sort" :disabled="loading" @sort="store.applySort" />
+              <SortableTh label="Kesulitan" sort-key="difficulty" :sort="sort" :disabled="loading" @sort="store.applySort" />
               <th>Komentar</th>
             </tr>
           </thead>

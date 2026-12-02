@@ -6,8 +6,11 @@
 // "/auth/login" and "/users/me". This prevents the "/api" double-prefix bug.
 
 import axios from 'axios'
-import { getToken, clearToken } from './tokenStorage'
+import { getToken, setToken, clearToken } from './tokenStorage'
 import { toApiError } from './apiError'
+
+/** Response header carrying a fresh access token (sliding renewal). */
+const RENEWED_TOKEN_HEADER = 'x-renewed-token'
 
 const DEFAULT_ORIGIN = 'http://localhost:3000'
 const TIMEOUT_MS = 15000 // project convention: 15s
@@ -72,14 +75,52 @@ http.interceptors.request.use((config) => {
   return config
 })
 
-// Response interceptor: normalize errors and surface invalid sessions.
+/**
+ * True when the request was sent with the token that is stored right now.
+ * Tabs share the token, so by the time a response arrives another tab may
+ * have logged out or logged in as someone else; such a stale response must
+ * not overwrite or clear the current session.
+ * @param {import('axios').InternalAxiosRequestConfig|undefined} config
+ * @returns {boolean}
+ */
+function sentWithCurrentToken(config) {
+  const current = getToken()
+  if (!current || !config || !config.headers) return false
+  const sent = typeof config.headers.get === 'function' ? config.headers.get('Authorization') : config.headers.Authorization
+  return sent === `Bearer ${current}`
+}
+
+/**
+ * Stores a renewed token from the response, if any. Every tab picks it up
+ * through the shared storage.
+ * @param {import('axios').AxiosResponse|undefined} response
+ */
+function applyRenewedToken(response) {
+  if (!response || !response.headers) return
+  const headers = /** @type {any} */ (response.headers)
+  const renewed = typeof headers.get === 'function' ? headers.get(RENEWED_TOKEN_HEADER) : headers[RENEWED_TOKEN_HEADER]
+  if (typeof renewed === 'string' && renewed && sentWithCurrentToken(response.config)) setToken(renewed)
+}
+
+// Response interceptor: apply renewed tokens, normalize errors, and surface
+// invalid sessions.
 http.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    applyRenewedToken(response)
+    return response
+  },
   (error) => {
-    const status = error && error.response && error.response.status
-    if (status === 401 && getToken()) {
-      clearToken()
-      emitInvalidSession()
+    const response = error && error.response
+    const status = response && response.status
+    if (status === 401) {
+      // Only end the session when the rejected token is still the stored one.
+      if (sentWithCurrentToken(response.config)) {
+        clearToken()
+        emitInvalidSession()
+      }
+    } else {
+      // A 403/404/409 on an authenticated route still carries a valid renewal.
+      applyRenewedToken(response)
     }
     return Promise.reject(toApiError(error))
   }

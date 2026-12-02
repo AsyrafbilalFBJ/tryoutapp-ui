@@ -1,8 +1,12 @@
 <script setup>
 // FU12b / FU19b - question text + optional image, and multiple-choice options
 // (each with optional image). Reused by Latihan and Try Out. Emits the selected
-// option id; the parent persists it. A per-question save status is shown so the
-// learner knows an answer is saving / saved / failed (never a fake "saved").
+// option id, or null when the learner clears the answer (clicking the selected
+// option again, or "Hapus pilihan"); the parent persists it. A per-question
+// save status is shown so the learner knows an answer is saving / saved /
+// failed (never a fake "saved"). The header also has a "mark for review"
+// toggle; the parent owns the marked state.
+import { computed } from 'vue'
 import SignedImage from './SignedImage.vue'
 
 /** @typedef {import('../../types/api').AttemptQuestion} AttemptQuestion */
@@ -14,6 +18,7 @@ import SignedImage from './SignedImage.vue'
  * @property {number|null} [selectedOptionId] - The learner's current answer
  * @property {SaveStatus} [saveStatus] - Save state of this question's answer
  * @property {boolean} [disabled] - Blocks answer changes
+ * @property {boolean} [marked] - The question is marked for review
  */
 
 /** @type {QuestionCardProps} */
@@ -21,22 +26,44 @@ const props = defineProps({
   question: { type: Object, required: true },
   selectedOptionId: { type: [Number, null], default: null },
   saveStatus: { type: String, default: 'idle' },
-  disabled: { type: Boolean, default: false }
+  disabled: { type: Boolean, default: false },
+  marked: { type: Boolean, default: false }
 })
 
 /**
  * @typedef {Object} QuestionCardEmits
- * @property {(optionId: number) => void} select - The learner picked an option
+ * @property {(optionId: number|null) => void} select - The learner picked an option, or cleared it (null)
  * @property {() => void} retry - Retry a failed save
  * @property {() => void} refresh - A signed image URL expired
+ * @property {() => void} toggle-mark - Mark or unmark this question for review
  */
-const emit = defineEmits(['select', 'retry', 'refresh'])
+const emit = defineEmits(['select', 'retry', 'refresh', 'toggle-mark'])
 
 /** @type {Partial<Record<SaveStatus, { icon: string, color: string, text: string }>>} */
 const statusMeta = {
   saving: { icon: 'mdi-loading mdi-spin', color: 'info', text: 'Menyimpan...' },
   saved: { icon: 'mdi-check-circle-outline', color: 'success', text: 'Tersimpan' },
   error: { icon: 'mdi-alert-circle-outline', color: 'error', text: 'Gagal menyimpan' }
+}
+
+/**
+ * Status line for the current save. A confirmed clear reads "Pilihan dihapus"
+ * rather than "Tersimpan".
+ * @type {import('vue').ComputedRef<{ icon: string, color: string, text: string }|undefined>}
+ */
+const status = computed(() => {
+  const meta = statusMeta[/** @type {SaveStatus} */ (props.saveStatus)]
+  if (meta && props.saveStatus === 'saved' && !props.selectedOptionId) return { ...meta, text: 'Pilihan dihapus' }
+  return meta
+})
+
+/**
+ * Card click: picks the option, or clears it when it is already selected.
+ * @param {number} optionId
+ */
+function onOptionClick(optionId) {
+  if (props.disabled) return
+  emit('select', props.selectedOptionId === optionId ? null : optionId)
 }
 
 /**
@@ -59,23 +86,36 @@ function optionLabel(opt) {
         </h2>
         <v-chip size="small" variant="tonal" color="secondary">{{ question.type }}</v-chip>
       </div>
-      <div aria-live="polite">
-        <div v-if="statusMeta[saveStatus]" class="d-flex align-center ga-1">
-          <v-icon :icon="statusMeta[saveStatus].icon" :color="statusMeta[saveStatus].color" size="18" />
-          <span class="text-body-small" :class="`text-${statusMeta[saveStatus].color}`">
-            {{ statusMeta[saveStatus].text }}
-          </span>
-          <v-btn
-            v-if="saveStatus === 'error'"
-            size="small"
-            variant="text"
-            color="error"
-            prepend-icon="mdi-refresh"
-            @click="emit('retry')"
-          >
-            Coba lagi
-          </v-btn>
+      <div class="d-flex align-center flex-wrap justify-end ga-3">
+        <div aria-live="polite">
+          <div v-if="status" class="d-flex align-center ga-1">
+            <v-icon :icon="status.icon" :color="status.color" size="18" />
+            <span class="text-body-small" :class="`text-${status.color}`">
+              {{ status.text }}
+            </span>
+            <v-btn
+              v-if="saveStatus === 'error'"
+              size="small"
+              variant="text"
+              color="error"
+              prepend-icon="mdi-refresh"
+              @click="emit('retry')"
+            >
+              Coba lagi
+            </v-btn>
+          </div>
         </div>
+        <v-btn
+          size="small"
+          :variant="marked ? 'flat' : 'outlined'"
+          color="warning"
+          :prepend-icon="marked ? 'mdi-flag' : 'mdi-flag-outline'"
+          :disabled="disabled"
+          :aria-pressed="marked ? 'true' : 'false'"
+          @click="emit('toggle-mark')"
+        >
+          {{ marked ? 'Hapus tanda' : 'Tandai soal' }}
+        </v-btn>
       </div>
     </div>
 
@@ -102,7 +142,7 @@ function optionLabel(opt) {
         variant="flat"
         class="option-card mb-3 pa-3 pa-sm-4"
         :class="{ 'option-selected': selectedOptionId === opt.id, 'option-card--disabled': disabled }"
-        @click="!disabled && emit('select', opt.id)"
+        @click="onOptionClick(opt.id)"
       >
         <div class="d-flex align-start ga-3">
           <!-- The radio stays in the DOM for keyboard and screen readers
@@ -138,6 +178,19 @@ function optionLabel(opt) {
         </div>
       </v-card>
     </v-radio-group>
+
+    <div v-if="selectedOptionId" class="d-flex justify-end mt-1">
+      <v-btn
+        size="small"
+        variant="text"
+        color="secondary"
+        prepend-icon="mdi-close-circle-outline"
+        :disabled="disabled"
+        @click="emit('select', null)"
+      >
+        Hapus pilihan
+      </v-btn>
+    </div>
   </v-card>
 </template>
 
