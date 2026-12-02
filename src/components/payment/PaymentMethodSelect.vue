@@ -101,7 +101,7 @@ const selected = computed({
 
 .method-radio.v-selection-control--dirty {
   border-color: rgb(var(--v-theme-primary));
-  background: rgb(var(--app-azure) / 0.05);
+  background: rgb(var(--app-primary) / 0.05);
   box-shadow: inset 0 0 0 1px rgb(var(--v-theme-primary));
 }
 

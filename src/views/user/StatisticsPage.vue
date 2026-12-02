@@ -109,13 +109,13 @@ onMounted(load)
 
     <v-card v-if="locked" class="rounded-xl pa-6 pa-md-10 text-center mx-auto" max-width="560">
       <v-avatar color="premium" size="64" class="mb-5">
-        <v-icon icon="mdi-crown-outline" color="navy" size="32" />
+        <v-icon icon="mdi-crown" color="navy" size="32" />
       </v-avatar>
       <h2 class="text-title-large mb-2">Progres Saya khusus Premium</h2>
       <p class="text-body-medium text-medium-emphasis mx-auto mb-6 stats-locked__text">
         Premium mencatat setiap Try Out yang kamu selesaikan dan menunjukkan perubahan skor TWK, TIU, dan TKP dari waktu ke waktu.
       </p>
-      <v-btn color="primary" variant="flat" prepend-icon="mdi-crown" @click="goToSubscription">
+      <v-btn color="premium" variant="flat" prepend-icon="mdi-crown" @click="goToSubscription">
         Lihat paket Premium
       </v-btn>
     </v-card>

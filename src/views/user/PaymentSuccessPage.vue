@@ -107,7 +107,7 @@ onMounted(load)
               <v-btn color="primary" variant="flat" :to="{ name: 'user-dashboard' }" prepend-icon="mdi-home-variant-outline">
                 Ke Beranda
               </v-btn>
-              <v-btn variant="tonal" color="primary" :to="{ name: 'user-subscription' }" prepend-icon="mdi-crown-outline">
+              <v-btn variant="flat" color="premium" :to="{ name: 'user-subscription' }" prepend-icon="mdi-crown">
                 Lihat langganan
               </v-btn>
               <v-btn variant="text" :to="{ name: 'user-transactions' }" prepend-icon="mdi-receipt-text-outline">

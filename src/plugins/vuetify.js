@@ -11,7 +11,10 @@ import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
 import { id, en } from 'vuetify/locale'
 
-const NAVY = '#0B2540'
+// JurusCPNS palette, taken from the logo: navy #292972 (primary), coral
+// #F0515F (decorative accent only, 3.5:1 on white) and yellow #FFDE2F
+// (Premium; text on it is navy). See docs/design-system.md.
+const NAVY = '#1E1E57'
 
 export const vuetify = createVuetify({
   components,
@@ -56,34 +59,34 @@ export const vuetify = createVuetify({
       light: {
         dark: false,
         colors: {
-          background: '#F2F7FC',
+          background: '#F5F6FB',
           surface: '#FFFFFF',
           'surface-bright': '#FFFFFF',
-          'surface-light': '#E8F1FA',
+          'surface-light': '#EBEDF8',
           'surface-variant': NAVY,
           'on-surface-variant': '#FFFFFF',
-          primary: '#0A6CBF',
-          'primary-darken-1': '#08589C',
+          primary: '#292972',
+          'primary-darken-1': NAVY,
           secondary: NAVY,
-          'secondary-darken-1': '#06182B',
-          accent: '#1FB5E0',
+          'secondary-darken-1': '#121238',
+          accent: '#F0515F',
           navy: NAVY,
-          premium: '#F5B83D',
+          premium: '#FFDE2F',
           'on-premium': NAVY,
-          'premium-ink': '#8A5A00',
+          'premium-ink': '#7A5F00',
           error: '#C93A30',
           success: '#12805C',
           warning: '#A15F00',
           info: '#0E7490'
         },
         variables: {
-          'border-color': '#0A3D6B',
+          'border-color': '#292972',
           'border-opacity': 0.14,
           'shadow-color': NAVY,
           'medium-emphasis-opacity': 0.68,
           'hover-opacity': 0.05,
           'theme-on-light': NAVY,
-          'theme-code': '#E8F1FA',
+          'theme-code': '#EBEDF8',
           'theme-on-code': NAVY
         }
       }

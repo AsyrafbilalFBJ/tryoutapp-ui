@@ -97,7 +97,9 @@ onMounted(() => {
             exact
           >
             <template v-if="item.premium && !isPremium" #append>
-              <v-icon icon="mdi-crown-outline" color="premium-ink" size="18" aria-label="Premium" />
+              <v-avatar color="premium" size="26">
+                <v-icon icon="mdi-crown" color="navy" size="18" aria-label="Premium"/>
+              </v-avatar>
             </template>
           </v-list-item>
         </template>
@@ -107,7 +109,9 @@ onMounted(() => {
         <!-- Plan summary; waits for the subscription so Premium users never see the Free card flash. -->
         <div v-if="subscription" class="pa-4">
           <div v-if="isPremium" class="d-flex align-center ga-3 pa-3 rounded-lg bg-surface-light">
-            <v-icon icon="mdi-crown" color="premium-ink" />
+            <v-avatar color="premium" size="26">
+              <v-icon icon="mdi-crown" color="navy" size="18" aria-label="Premium"/>
+            </v-avatar>
             <div>
               <p class="text-title-small mb-0">Premium aktif</p>
               <p class="text-body-small text-medium-emphasis mb-0">Semua konten terbuka.</p>
