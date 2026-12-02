@@ -88,15 +88,15 @@ onMounted(load)
       class="pa-8 pa-md-10 text-center rounded-xl"
       max-width="760"
     >
-      <v-avatar color="surface" size="64" class="mb-4">
-        <v-icon icon="mdi-crown" color="premium-ink" size="32" />
+      <v-avatar color="premium" size="64" class="mb-4">
+        <v-icon icon="mdi-crown" color="navy" size="32" />
       </v-avatar>
       <h2 class="text-title-large mb-2">Paket soal ini khusus Premium</h2>
       <p class="text-body-medium text-medium-emphasis mb-6 mx-auto premium-panel__text">
         Upgrade ke Premium untuk mengerjakan {{ isTryout ? 'Try Out' : 'Latihan' }} ini dan membaca
         pembahasan lengkap tiap soal.
       </p>
-      <v-btn color="primary" variant="flat" to="/app/subscription" prepend-icon="mdi-crown">
+      <v-btn color="premium" variant="flat" to="/app/subscription" prepend-icon="mdi-crown">
         Lihat paket Premium
       </v-btn>
     </v-card>

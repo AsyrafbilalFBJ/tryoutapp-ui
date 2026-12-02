@@ -104,7 +104,7 @@ watch(kind, () => load(1))
                 {{ a.duration_minutes }} menit
               </span>
               <span v-if="hasRating(a)" class="d-flex align-center ga-1">
-                <v-icon icon="mdi-star" size="16" color="premium" aria-hidden="true" />
+                <v-icon icon="mdi-star" size="16" color="premium-ink" aria-hidden="true" />
                 <span class="d-sr-only">Rating {{ formatRating(a.avg_rating) }} dari 5, {{ a.feedback_count }} ulasan</span>
                 <span aria-hidden="true">
                   <span class="font-weight-bold text-high-emphasis">{{ formatRating(a.avg_rating) }}</span>

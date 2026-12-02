@@ -52,7 +52,7 @@ function goToSubscription() {
       <v-card-text class="text-body-medium text-medium-emphasis">{{ props.message }}</v-card-text>
       <v-card-actions class="justify-end ga-2">
         <v-btn variant="text" @click="close">Nanti saja</v-btn>
-        <v-btn color="primary" variant="flat" prepend-icon="mdi-crown" @click="goToSubscription">
+        <v-btn color="premium" variant="flat" prepend-icon="mdi-crown" @click="goToSubscription">
           Lihat paket Premium
         </v-btn>
       </v-card-actions>

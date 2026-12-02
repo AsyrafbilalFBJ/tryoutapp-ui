@@ -22,12 +22,12 @@ const props = defineProps({
 
 <template>
   <v-card variant="flat" color="surface-light" class="pa-6 pa-md-8 text-center rounded-xl">
-    <v-avatar color="surface" size="56" class="mb-4">
-      <v-icon icon="mdi-crown" color="premium-ink" size="28" />
+    <v-avatar color="premium" size="56" class="mb-4">
+      <v-icon icon="mdi-crown" color="navy" size="28" />
     </v-avatar>
     <h3 class="text-title-large mb-2">{{ title }}</h3>
     <p class="text-body-medium text-medium-emphasis mb-5 mx-auto premium-notice__text">{{ message }}</p>
-    <v-btn color="primary" variant="flat" to="/app/subscription" prepend-icon="mdi-crown">
+    <v-btn color="premium" variant="flat" to="/app/subscription" prepend-icon="mdi-crown">
       Lihat paket Premium
     </v-btn>
   </v-card>

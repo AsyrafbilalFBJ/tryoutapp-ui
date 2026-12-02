@@ -73,7 +73,7 @@ onMounted(load)
               <v-btn variant="tonal" color="primary" :to="{ name: 'user-transactions' }" prepend-icon="mdi-receipt-text-outline">
                 Lihat transaksi
               </v-btn>
-              <v-btn variant="text" :to="{ name: 'user-subscription' }" prepend-icon="mdi-crown-outline">
+              <v-btn variant="flat" color="premium" :to="{ name: 'user-subscription' }" prepend-icon="mdi-crown">
                 Lihat langganan
               </v-btn>
             </template>
