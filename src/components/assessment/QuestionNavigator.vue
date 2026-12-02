@@ -18,6 +18,7 @@ import { computed } from 'vue'
  *   in review mode, questionId to { correct }
  * @property {number} [activeIndex] - Index of the current question
  * @property {boolean} [review] - Highlights correct/incorrect instead of answered
+ * @property {Record<number, true>} [marked] - questionId of each question marked for review (attempt mode)
  */
 
 /** @type {QuestionNavigatorProps} */
@@ -25,8 +26,17 @@ const props = defineProps({
   questions: { type: Array, default: () => [] },
   answers: { type: Object, default: () => ({}) },
   activeIndex: { type: Number, default: 0 },
-  review: { type: Boolean, default: false }
+  review: { type: Boolean, default: false },
+  marked: { type: Object, default: () => ({}) }
 })
+
+/**
+ * @param {NavigatorQuestion} question
+ * @returns {boolean} True when the question is marked for review (never in review mode)
+ */
+function isMarked(question) {
+  return !props.review && Boolean(props.marked[question.id])
+}
 
 /**
  * @typedef {Object} QuestionNavigatorEmits
@@ -112,23 +122,25 @@ function bubbleLabel(question, index) {
     state = color === 'success' ? 'benar' : color === 'error' ? 'salah' : 'tidak dijawab'
   } else {
     state = props.answers[question.id] ? 'terjawab' : 'belum dijawab'
+    if (isMarked(question)) state += ', ditandai'
   }
   return `Soal ${question.number}, ${state}`
 }
 
 /**
- * Presentational: small icon on review bubbles so correct and wrong are not
- * told apart by color alone.
+ * Presentational: small badge icon on a bubble. Review mode shows check/close
+ * so correct and wrong are not told apart by color alone; attempt mode shows a
+ * flag on marked questions.
  * @param {NavigatorQuestion} question
  * @param {number} index
- * @returns {string}
+ * @returns {{ icon: string, color: string }|null}
  */
-function reviewIcon(question, index) {
-  if (!props.review) return ''
+function badge(question, index) {
+  if (!props.review) return isMarked(question) ? { icon: 'mdi-flag', color: 'warning' } : null
   const color = tileColor(question, index)
-  if (color === 'success') return 'mdi-check'
-  if (color === 'error') return 'mdi-close'
-  return ''
+  if (color === 'success') return { icon: 'mdi-check', color }
+  if (color === 'error') return { icon: 'mdi-close', color }
+  return null
 }
 </script>
 
@@ -148,9 +160,9 @@ function reviewIcon(question, index) {
       >
         {{ q.number }}
         <v-icon
-          v-if="reviewIcon(q, index)"
-          :icon="reviewIcon(q, index)"
-          :color="tileColor(q, index)"
+          v-if="badge(q, index)"
+          :icon="badge(q, index).icon"
+          :color="badge(q, index).color"
           size="12"
           class="nav-bubble__badge"
           aria-hidden="true"
@@ -162,6 +174,10 @@ function reviewIcon(question, index) {
       <li v-for="item in legend" :key="item.label" class="d-inline-flex align-center ga-2">
         <span class="app-bubble app-bubble--sm" :class="legendBubble(item.color)" aria-hidden="true" />
         {{ item.label }}
+      </li>
+      <li v-if="!review" class="d-inline-flex align-center ga-2">
+        <v-icon icon="mdi-flag" color="warning" size="16" aria-hidden="true" />
+        Ditandai
       </li>
     </ul>
   </v-card>

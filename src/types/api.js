@@ -78,6 +78,15 @@
  */
 
 /**
+ * YouTube video of a material. The backend validates the link and builds
+ * `embed_url` from the parsed id.
+ * @typedef {Object} MaterialVideo
+ * @property {string} video_id - 11-character YouTube id
+ * @property {string} url - Canonical https://www.youtube.com/watch?v=<id> link
+ * @property {string} embed_url - https://www.youtube-nocookie.com/embed/<id>
+ */
+
+/**
  * @typedef {Object} Material
  * @property {number} id
  * @property {string} title
@@ -87,7 +96,8 @@
  * @property {number|boolean} [is_released]
  * @property {string} created_at
  * @property {string} updated_at
- * @property {FileInfo} [file] - Detail responses only
+ * @property {FileInfo|null} [file] - Detail responses only; null for a video-only material
+ * @property {MaterialVideo|null} [video] - Detail responses only; null when no YouTube link is set
  */
 
 /**
@@ -99,6 +109,8 @@
  * @property {AccessType} access_type
  * @property {number|null} duration_minutes
  * @property {number} question_count
+ * @property {number|null} [avg_rating] - Mean feedback rating (1 to 5, one decimal); null without feedback. List responses only
+ * @property {number} [feedback_count] - Number of feedbacks. List responses only
  */
 
 /**
@@ -260,6 +272,41 @@
 
 /**
  * @typedef {Page<FeedbackEntry> & { summary: { total: number, average_rating: number|null } }} FeedbackPage
+ */
+
+/** @typedef {'RELEASED'|'UNRELEASED'} ReleaseStatus */
+/** @typedef {'asc'|'desc'} SortDir */
+
+/**
+ * Sort chosen in an admin table. `by: null` means the backend default
+ * (newest first).
+ * @typedef {Object} SortState
+ * @property {string|null} by - Backend `sort_by` key
+ * @property {SortDir|null} dir
+ */
+
+/**
+ * @typedef {Object} ListSortQuery
+ * @property {string} [sort_by]
+ * @property {SortDir} [sort_dir]
+ */
+
+/**
+ * Admin materials list filters. `q` searches the title.
+ * @typedef {Object} MaterialFilters
+ * @property {SectionType|null} type
+ * @property {AccessType|null} access_type
+ * @property {ReleaseStatus|null} status
+ * @property {string|null} q
+ */
+
+/**
+ * Admin assessments list filters. `q` searches the title.
+ * @typedef {Object} AssessmentFilters
+ * @property {AssessmentType|null} type
+ * @property {AccessType|null} access_type
+ * @property {ReleaseStatus|null} status
+ * @property {string|null} q
  */
 
 export {}

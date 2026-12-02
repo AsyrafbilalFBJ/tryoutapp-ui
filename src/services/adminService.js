@@ -84,21 +84,24 @@ export default {
   // ---- Materials ----
 
   /**
-   * @param {PageQuery} [query]
+   * Newest first unless `sort_by`/`sort_dir` are given. Empty filters are not sent.
+   * @param {PageQuery & Partial<import('../types/api').MaterialFilters> & import('../types/api').ListSortQuery} [query]
    * @returns {Promise<import('../types/api').Page<Material>>}
    */
-  async listMaterials(query) {
-    return getEnvelopeData(await http.get('/admin/materials', pageParams(query)))
+  async listMaterials({ page = 1, limit = 20, ...rest } = {}) {
+    return getEnvelopeData(await http.get('/admin/materials', { params: compact({ page, limit, ...rest }) }))
   },
 
   /**
-   * Multipart: PDF file plus metadata. `type` is required by the backend.
-   * @param {{ title: string, description?: string, type: import('../types/api').SectionType, access_type?: import('../types/api').AccessType, file: File }} input
+   * Multipart: optional PDF file, optional YouTube link, plus metadata.
+   * `type` is required, and the backend needs a file, a link, or both.
+   * @param {{ title: string, description?: string, type: import('../types/api').SectionType, access_type?: import('../types/api').AccessType, file?: File|null, video_url?: string|null }} input
    * @returns {Promise<Material>}
    */
-  async uploadMaterial({ title, description, type, access_type: accessType, file }) {
+  async uploadMaterial({ title, description, type, access_type: accessType, file, video_url: videoUrl }) {
     const form = new FormData()
-    form.append('file', file)
+    if (file) form.append('file', file)
+    if (videoUrl) form.append('video_url', videoUrl)
     form.append('title', title)
     form.append('type', type)
     if (description) form.append('description', description)
@@ -115,9 +118,10 @@ export default {
   },
 
   /**
-   * Updates metadata only; the file cannot be replaced.
+   * Updates metadata and the YouTube link; the file cannot be replaced.
+   * `video_url: null` removes the link.
    * @param {number|string} id
-   * @param {Partial<Pick<Material, 'title'|'description'|'type'|'access_type'>>} payload
+   * @param {Partial<Pick<Material, 'title'|'description'|'type'|'access_type'> & { video_url: string|null }>} payload
    * @returns {Promise<Material>}
    */
   async updateMaterial(id, payload) {
@@ -147,9 +151,12 @@ export default {
 
   // ---- Assessments ----
 
-  /** @param {PageQuery} [query] */
-  async listAssessments(query) {
-    return getEnvelopeData(await http.get('/admin/assessments', pageParams(query)))
+  /**
+   * Newest first unless `sort_by`/`sort_dir` are given. Empty filters are not sent.
+   * @param {PageQuery & Partial<import('../types/api').AssessmentFilters> & import('../types/api').ListSortQuery} [query]
+   */
+  async listAssessments({ page = 1, limit = 20, ...rest } = {}) {
+    return getEnvelopeData(await http.get('/admin/assessments', { params: compact({ page, limit, ...rest }) }))
   },
 
   /** @param {number|string} id */
@@ -216,8 +223,9 @@ export default {
   // ---- Feedback ----
 
   /**
-   * Newest first. `summary` covers every row that matches the filters.
-   * @param {PageQuery & import('../types/api').FeedbackFilters} [query]
+   * Newest first unless `sort_by`/`sort_dir` are given. `summary` covers every
+   * row that matches the filters.
+   * @param {PageQuery & import('../types/api').FeedbackFilters & import('../types/api').ListSortQuery} [query]
    * @returns {Promise<import('../types/api').FeedbackPage>}
    */
   async listFeedback({ page = 1, limit = 20, ...filters } = {}) {

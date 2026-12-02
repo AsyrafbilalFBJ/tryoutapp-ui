@@ -11,6 +11,7 @@ import { useAssessmentsStore } from '../../stores/assessments'
 import { useSubscriptionStore } from '../../stores/subscription'
 import PageHeader from '../../components/PageHeader.vue'
 import AttemptHistoryList from '../../components/assessment/AttemptHistoryList.vue'
+import { clearAttemptMarks } from '../../lib/attemptMarks'
 
 /** @typedef {import('../../types/api').AttemptHistoryEntry} AttemptHistoryEntry */
 
@@ -40,6 +41,11 @@ async function load() {
       store.fetchDetail(kind.value, assessmentId.value).catch(() => null)
     ])
     items.value = history
+    // Review marks are only kept for attempts still in progress. This also
+    // catches attempts finalized in another tab.
+    for (const entry of history) {
+      if (entry.status !== 'IN_PROGRESS') clearAttemptMarks(entry.attempt_id)
+    }
     title.value = (detail && detail.title) || (history[0] && history[0].assessment_title) || ''
   } catch (e) {
     error.value = e.message

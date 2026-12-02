@@ -1,8 +1,13 @@
 <script setup>
 // Admin materials: list, upload, release/unrelease, and delete.
-// Upload takes a PDF (validated by the backend), a title, a required section
-// type (TWK/TIU/TKP), an optional description, and the access type.
-import { onMounted, ref } from 'vue'
+// The list filters by section type, access, and release status, searches the
+// title (on Enter or the Cari button), and sorts by clicking a column header.
+// Filtering and sorting run on the server.
+// Upload takes a title, a required section type (TWK/TIU/TKP), an optional
+// description, the access type, and the content: a PDF, a YouTube link, or
+// both. At least one is required; the backend validates both.
+// Release and unrelease ask for confirmation first.
+import { computed, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
 import { useForm } from 'vee-validate'
@@ -12,20 +17,62 @@ import PageHeader from '../../components/PageHeader.vue'
 import StatePanel from '../../components/StatePanel.vue'
 import StatusChip from '../../components/StatusChip.vue'
 import ConfirmDialog from '../../components/ConfirmDialog.vue'
+import SortableTh from '../../components/SortableTh.vue'
 import AppTextField from '../../components/form/AppTextField.vue'
-import { compose, required, maxLength } from '../../lib/validators'
+import { compose, required, maxLength, youtubeUrl } from '../../lib/validators'
 import { formatDate, isReleased } from '../../lib/format'
-import { ACCESS_TYPE_OPTIONS, SECTION_TYPE_OPTIONS } from '../../lib/options'
+import { ACCESS_TYPE_OPTIONS, RELEASE_STATUS_OPTIONS, SECTION_TYPE_OPTIONS } from '../../lib/options'
 
 /** @typedef {import('../../types/api').Material} Material */
+/** @typedef {import('../../types/api').MaterialFilters} MaterialFilters */
 /** @typedef {import('../../types/api').SectionType} SectionType */
 
 const MAX_BYTES = 25 * 1024 * 1024
+const MAX_SEARCH_LENGTH = 100
 
 const router = useRouter()
 const store = useAdminMaterialsStore()
 const uiStore = useUiStore()
-const { items, pagination, loading, uploading, error } = storeToRefs(store)
+const { items, pagination, filters, sort, loading, uploading, error } = storeToRefs(store)
+
+/** Short labels for the filter; the upload form keeps the long ones. */
+const sectionFilterOptions = SECTION_TYPE_OPTIONS.map((o) => ({ title: o.value, value: o.value }))
+
+/** Text in the search box. Applied only on Enter or the Cari button. */
+const searchDraft = ref(filters.value.q ?? '')
+
+/** @returns {string|null} The trimmed search text, or null when empty */
+function draftQuery() {
+  return (searchDraft.value || '').trim() || null
+}
+
+const hasFilters = computed(() => Object.values(filters.value).some((value) => value !== null && value !== ''))
+/** Reset also clears a custom sort and unapplied search text. */
+const canReset = computed(() => hasFilters.value || sort.value.by !== null || draftQuery() !== null)
+
+/**
+ * Applies one select filter. Search text already in the box is applied too,
+ * so the list always matches what the filter bar shows.
+ * @param {Exclude<keyof MaterialFilters, 'q'>} key
+ * @param {unknown} value
+ */
+function setFilter(key, value) {
+  store.applyFilters({ [key]: value ?? null, q: draftQuery() })
+}
+
+function applySearch() {
+  store.applyFilters({ q: draftQuery() })
+}
+
+function clearSearch() {
+  searchDraft.value = ''
+  if (filters.value.q !== null) store.applyFilters({ q: null })
+}
+
+function resetFilters() {
+  searchDraft.value = ''
+  store.resetFilters()
+}
 
 const showUpload = ref(false)
 /** @type {import('vue').Ref<File|File[]|null>} */
@@ -36,9 +83,13 @@ const accessType = ref('FREE')
 const fileError = ref('')
 const typeError = ref('')
 
-const { handleSubmit, resetForm } = useForm({
-  initialValues: { title: '', description: '' }
+const { handleSubmit, resetForm, values } = useForm({
+  initialValues: { title: '', description: '', video_url: '' }
 })
+// The "PDF or link" error clears as soon as either one is filled in.
+watch(() => values.video_url, () => { fileError.value = '' })
+
+const videoUrlRule = youtubeUrl('Masukkan link video YouTube yang valid, misalnya https://youtu.be/xxxxxxxxxxx.')
 
 /** @param {number} [page=1] */
 function load(page = 1) {
@@ -57,10 +108,11 @@ function openUpload() {
 
 const onUpload = handleSubmit(async (formValues) => {
   const picked = Array.isArray(file.value) ? file.value[0] : file.value
+  const videoUrl = (formValues.video_url || '').trim()
   fileError.value = ''
   typeError.value = sectionType.value ? '' : 'Pilih TWK, TIU, atau TKP.'
-  if (!picked) fileError.value = 'Pilih file PDF.'
-  else if (picked.size > MAX_BYTES) fileError.value = 'Ukuran PDF lebih dari 25 MB. Pilih file yang lebih kecil.'
+  if (!picked && !videoUrl) fileError.value = 'Pilih file PDF atau isi link YouTube.'
+  else if (picked && picked.size > MAX_BYTES) fileError.value = 'Ukuran PDF lebih dari 25 MB. Pilih file yang lebih kecil.'
   if (fileError.value || typeError.value) return
 
   try {
@@ -69,7 +121,8 @@ const onUpload = handleSubmit(async (formValues) => {
       description: formValues.description,
       type: /** @type {SectionType} */ (sectionType.value),
       access_type: accessType.value,
-      file: picked
+      file: picked || null,
+      video_url: videoUrl || null
     })
     uiStore.success('Materi diunggah.')
     showUpload.value = false
@@ -78,14 +131,39 @@ const onUpload = handleSubmit(async (formValues) => {
   }
 })
 
+const releaseConfirmOpen = ref(false)
+const releasing = ref(false)
+/** @type {import('vue').Ref<Material|null>} */
+const releaseTarget = ref(null)
+/** Release state of the target when the dialog opened, so its text does not flip while closing. */
+const releaseTargetIsReleased = ref(false)
+const releaseConfirmMessage = computed(() => {
+  const title = releaseTarget.value ? releaseTarget.value.title : ''
+  return releaseTargetIsReleased.value
+    ? `Apakah yakin untuk membatalkan penerbitan materi “${title}”? Pengguna tidak akan bisa membuka materi ini.`
+    : `Apakah yakin untuk menerbitkan materi “${title}”? Materi akan langsung terlihat oleh pengguna.`
+})
+
 /** @param {Material} item */
-async function toggleRelease(item) {
+function askToggleRelease(item) {
+  releaseTarget.value = item
+  releaseTargetIsReleased.value = isReleased(item.is_released)
+  releaseConfirmOpen.value = true
+}
+
+async function confirmToggleRelease() {
+  const item = releaseTarget.value
+  if (!item || releasing.value) return
+  releasing.value = true
   try {
-    const next = !isReleased(item.is_released)
+    const next = !releaseTargetIsReleased.value
     await store.setReleased(item.id, next)
     uiStore.success(next ? 'Materi diterbitkan.' : 'Terbit materi dibatalkan.')
   } catch (e) {
     uiStore.error(e.message)
+  } finally {
+    releasing.value = false
+    releaseConfirmOpen.value = false
   }
 }
 
@@ -119,17 +197,80 @@ onMounted(() => load(1))
 
 <template>
   <div>
-    <PageHeader title="Materi" subtitle="Materi belajar dalam format PDF. Terbitkan materi agar bisa dilihat pengguna.">
+    <PageHeader title="Materi" subtitle="Materi belajar berupa PDF, video YouTube, atau keduanya. Terbitkan materi agar bisa dilihat pengguna.">
       <template #actions>
         <v-btn color="primary" prepend-icon="mdi-upload" @click="openUpload">Unggah materi</v-btn>
       </template>
     </PageHeader>
 
+    <v-card variant="flat" class="pa-4 mb-6">
+      <v-row dense align="center">
+        <v-col cols="12" md="4">
+          <v-text-field
+            v-model="searchDraft"
+            label="Cari judul"
+            prepend-inner-icon="mdi-magnify"
+            :maxlength="MAX_SEARCH_LENGTH"
+            clearable
+            hide-details
+            @keydown.enter.prevent="applySearch"
+            @click:clear="clearSearch"
+          >
+            <template #append-inner>
+              <v-btn size="small" variant="text" color="primary" :disabled="loading" @click="applySearch">Cari</v-btn>
+            </template>
+          </v-text-field>
+        </v-col>
+        <v-col cols="12" sm="4" md="2">
+          <v-select
+            :model-value="filters.type"
+            :items="sectionFilterOptions"
+            label="Jenis"
+            clearable
+            hide-details
+            @update:model-value="setFilter('type', $event)"
+          />
+        </v-col>
+        <v-col cols="12" sm="4" md="2">
+          <v-select
+            :model-value="filters.access_type"
+            :items="ACCESS_TYPE_OPTIONS"
+            label="Akses"
+            clearable
+            hide-details
+            @update:model-value="setFilter('access_type', $event)"
+          />
+        </v-col>
+        <v-col cols="12" sm="4" md="2">
+          <v-select
+            :model-value="filters.status"
+            :items="RELEASE_STATUS_OPTIONS"
+            label="Status"
+            clearable
+            hide-details
+            @update:model-value="setFilter('status', $event)"
+          />
+        </v-col>
+        <v-col cols="12" md="2" class="d-flex align-center">
+          <v-btn
+            variant="text"
+            color="primary"
+            prepend-icon="mdi-filter-remove-outline"
+            block
+            :disabled="!canReset || loading"
+            @click="resetFilters"
+          >
+            Reset filter
+          </v-btn>
+        </v-col>
+      </v-row>
+    </v-card>
+
     <StatePanel
       :loading="loading"
       :error="error"
       :empty="!loading && !error && items.length === 0"
-      empty-text="Belum ada materi. Unggah materi pertama lewat tombol Unggah materi."
+      :empty-text="hasFilters ? 'Tidak ada materi yang cocok dengan filter ini. Coba ubah atau reset filter.' : 'Belum ada materi. Unggah materi pertama lewat tombol Unggah materi.'"
       empty-icon="mdi-book-off-outline"
       @retry="load(pagination.page)"
     >
@@ -137,11 +278,11 @@ onMounted(() => load(1))
         <v-table hover>
           <thead>
             <tr>
-              <th>Judul</th>
-              <th>Jenis</th>
-              <th>Akses</th>
-              <th>Status</th>
-              <th>Dibuat</th>
+              <SortableTh label="Judul" sort-key="title" :sort="sort" :disabled="loading" @sort="store.applySort" />
+              <SortableTh label="Jenis" sort-key="type" :sort="sort" :disabled="loading" @sort="store.applySort" />
+              <SortableTh label="Akses" sort-key="access_type" :sort="sort" :disabled="loading" @sort="store.applySort" />
+              <SortableTh label="Status" sort-key="status" :sort="sort" :disabled="loading" @sort="store.applySort" />
+              <SortableTh label="Dibuat" sort-key="created_at" :sort="sort" :disabled="loading" @sort="store.applySort" />
               <th class="text-right">Aksi</th>
             </tr>
           </thead>
@@ -172,10 +313,11 @@ onMounted(() => load(1))
                       v-bind="tip"
                       size="small"
                       variant="text"
-                      :icon="isReleased(m.is_released) ? 'mdi-eye-off-outline' : 'mdi-check-circle-outline'"
+                      :loading="releasing && releaseTarget?.id === m.id"
+                      :icon="isReleased(m.is_released) ? 'mdi-publish-off' : 'mdi-publish'"
                       :color="isReleased(m.is_released) ? 'warning' : 'success'"
-                      :aria-label="isReleased(m.is_released) ? 'Batalkan terbit materi' : 'Terbitkan materi'"
-                      @click="toggleRelease(m)"
+                      :aria-label="`${isReleased(m.is_released) ? 'Batalkan terbit' : 'Terbitkan'} materi ${m.title}`"
+                      @click="askToggleRelease(m)"
                     />
                   </template>
                 </v-tooltip>
@@ -236,14 +378,22 @@ onMounted(() => load(1))
             </section>
 
             <section aria-labelledby="material-upload-file" class="mt-2">
-              <h3 id="material-upload-file" class="text-title-small mb-3">File</h3>
+              <h3 id="material-upload-file" class="text-title-small mb-1">Isi materi</h3>
+              <p class="text-body-small text-medium-emphasis mb-3">Isi minimal salah satu: file PDF atau link YouTube.</p>
               <v-file-input
                 v-model="file"
                 accept="application/pdf"
-                label="File PDF (maks. 25 MB)"
+                label="File PDF (opsional, maks. 25 MB)"
                 prepend-icon=""
                 prepend-inner-icon="mdi-file-pdf-box"
                 :error-messages="fileError ? [fileError] : []"
+                @update:model-value="fileError = ''"
+              />
+              <AppTextField
+                name="video_url"
+                label="Link YouTube (opsional)"
+                type="url"
+                :rules="videoUrlRule"
               />
             </section>
 
@@ -265,6 +415,16 @@ onMounted(() => load(1))
       confirm-text="Hapus"
       :loading="deleting"
       @confirm="doDelete"
+    />
+
+    <ConfirmDialog
+      v-model="releaseConfirmOpen"
+      :title="releaseTargetIsReleased ? 'Batalkan terbit materi?' : 'Terbitkan materi?'"
+      :message="releaseConfirmMessage"
+      :confirm-text="releaseTargetIsReleased ? 'Batalkan terbit' : 'Terbitkan'"
+      :confirm-color="releaseTargetIsReleased ? 'warning' : 'success'"
+      :loading="releasing"
+      @confirm="confirmToggleRelease"
     />
   </div>
 </template>

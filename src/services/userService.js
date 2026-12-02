@@ -122,7 +122,7 @@ export default {
    * Upserts one answer. The UI marks it saved only after this resolves.
    * @param {number|string} attemptId
    * @param {number} questionId
-   * @param {number} selectedOptionId
+   * @param {number|null} selectedOptionId - null clears the answer (unselect)
    * @param {import('axios').AxiosRequestConfig} [config] - e.g. an AbortSignal
    */
   async saveAnswer(attemptId, questionId, selectedOptionId, config = {}) {
