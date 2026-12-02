@@ -39,7 +39,7 @@ import { computed, ref } from 'vue'
  * @typedef {Object} ScoreTrendChartProps
  * @property {TrendPoint[]} [points] - Ordered oldest to newest
  * @property {number} [height] - SVG viewBox height
- * @property {string} [color] - Line and point color
+ * @property {string} [color] - Line and point color; any CSS color, theme primary by default
  * @property {string} [valueLabel] - Tooltip label for the plotted value
  */
 
@@ -47,7 +47,7 @@ import { computed, ref } from 'vue'
 const props = defineProps({
   points: { type: Array, default: () => [] },
   height: { type: Number, default: 220 },
-  color: { type: String, default: '#0A6CBF' },
+  color: { type: String, default: 'rgb(var(--v-theme-primary))' },
   valueLabel: { type: String, default: 'Skor total' }
 })
 
@@ -130,13 +130,14 @@ function pointLabel(point) {
 <template>
   <div v-if="geom" class="trend-chart-wrap">
     <svg :viewBox="`0 0 ${width} ${height}`" class="trend-chart" role="group" aria-label="Tren skor">
+      <!-- Colors come from CSS (theme tokens), since SVG attributes can't read var(). -->
       <!-- light grid: top (max) and middle lines; decorative only -->
       <line
         :x1="padding.left"
         :y1="padding.top"
         :x2="width - padding.right"
         :y2="padding.top"
-        stroke="rgb(217 228 239)"
+        class="trend-chart__grid"
         stroke-width="1"
         stroke-dasharray="4 4"
       />
@@ -145,7 +146,7 @@ function pointLabel(point) {
         :y1="padding.top + geom.innerH / 2"
         :x2="width - padding.right"
         :y2="padding.top + geom.innerH / 2"
-        stroke="rgb(217 228 239)"
+        class="trend-chart__grid"
         stroke-width="1"
         stroke-dasharray="4 4"
       />
@@ -155,12 +156,12 @@ function pointLabel(point) {
         :y1="height - padding.bottom"
         :x2="width - padding.right"
         :y2="height - padding.bottom"
-        stroke="rgb(217 228 239)"
+        class="trend-chart__grid"
         stroke-width="1.5"
       />
       <!-- max/min labels -->
-      <text :x="8" :y="padding.top + 4" font-size="12" fill="rgb(11 37 64 / 0.68)" aria-hidden="true">{{ geom.maxV }}</text>
-      <text :x="8" :y="height - padding.bottom" font-size="12" fill="rgb(11 37 64 / 0.68)" aria-hidden="true">{{ geom.minV }}</text>
+      <text :x="8" :y="padding.top + 4" font-size="12" class="trend-chart__axis" aria-hidden="true">{{ geom.maxV }}</text>
+      <text :x="8" :y="height - padding.bottom" font-size="12" class="trend-chart__axis" aria-hidden="true">{{ geom.minV }}</text>
       <!-- active point guide -->
       <line
         v-if="active"
@@ -168,20 +169,20 @@ function pointLabel(point) {
         :y1="padding.top"
         :x2="active.x"
         :y2="height - padding.bottom"
-        :stroke="color"
+        :style="{ stroke: color }"
         stroke-opacity="0.35"
         stroke-width="1"
         aria-hidden="true"
       />
       <!-- line -->
-      <path :d="geom.line" fill="none" :stroke="color" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+      <path :d="geom.line" fill="none" :style="{ stroke: color }" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
       <!-- points -->
       <g v-for="(c, i) in geom.coords" :key="i">
         <circle
           :cx="c.x"
           :cy="c.y"
           :r="activeIndex === i ? 6.5 : 4.5"
-          :fill="color"
+          :style="{ fill: color }"
           stroke="#FFFFFF"
           stroke-width="2"
           class="trend-chart__dot"
@@ -193,7 +194,7 @@ function pointLabel(point) {
           font-size="12"
           font-weight="650"
           text-anchor="middle"
-          fill="rgb(11 37 64)"
+          class="trend-chart__value"
           aria-hidden="true"
         >
           {{ c.point.value }}
@@ -256,8 +257,20 @@ function pointLabel(point) {
   outline: none;
 }
 .trend-chart__hit:focus-visible {
-  stroke: rgb(11 37 64);
+  stroke: rgb(var(--app-navy));
   stroke-width: 2;
+}
+
+.trend-chart__grid {
+  stroke: rgb(var(--app-line));
+}
+
+.trend-chart__axis {
+  fill: rgb(var(--app-navy) / 0.68);
+}
+
+.trend-chart__value {
+  fill: rgb(var(--app-navy));
 }
 
 .trend-chart__tooltip {
@@ -267,9 +280,9 @@ function pointLabel(point) {
   max-width: 260px;
   padding: 8px 12px;
   border-radius: 8px;
-  background: rgb(11 37 64);
+  background: rgb(var(--app-navy));
   color: #ffffff;
-  box-shadow: 0 4px 14px rgb(11 37 64 / 0.22);
+  box-shadow: 0 4px 14px rgb(var(--app-navy) / 0.22);
   pointer-events: none;
   font-variant-numeric: tabular-nums;
 }

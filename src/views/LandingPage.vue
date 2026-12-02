@@ -142,7 +142,11 @@ const faqs = [
     <section class="app-content px-4 pt-8 pt-md-16 pb-12 pb-md-16">
       <v-row align="center">
         <v-col cols="12" md="6" class="pe-md-10">
-          <v-chip color="primary" variant="tonal" size="small" prepend-icon="mdi-lightning-bolt" class="mb-5">
+          <!-- Coral is decorative only (3.5:1 on white), so it colors the icon, not the text. -->
+          <v-chip color="primary" variant="tonal" size="small" class="mb-5">
+            <template #prepend>
+              <v-icon icon="mdi-star-four-points" color="accent" size="16" class="me-1" />
+            </template>
             Update Soal HOTS Terbaru 2026
           </v-chip>
           <h1 class="text-display-medium mb-5 landing__title">

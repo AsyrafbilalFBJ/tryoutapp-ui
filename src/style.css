@@ -19,20 +19,22 @@
   --v-font-heading: 'Bricolage Grotesque Variable', 'Segoe UI', system-ui, sans-serif;
   --app-font-reading: 'Literata Variable', Georgia, 'Times New Roman', serif;
 
-  /* RGB triplets so they can be used with alpha: rgb(var(--app-line) / .5) */
-  --app-line: 217 228 239;          /* #D9E4EF hairline borders */
-  --app-line-strong: 120 147 176;   /* #7893B0 bubble outline, 3:1 on white */
-  --app-navy: 11 37 64;             /* #0B2540 */
-  --app-azure: 10 108 191;          /* #0A6CBF */
+  /* RGB triplets so they can be used with alpha: rgb(var(--app-line) / .5).
+     Keep --app-navy and --app-primary equal to `navy` and `primary` in
+     src/plugins/vuetify.js. */
+  --app-line: 221 224 240;          /* #DDE0F0 hairline borders */
+  --app-line-strong: 133 135 181;   /* #8587B5 bubble outline, 3.4:1 on white */
+  --app-navy: 30 30 87;             /* #1E1E57 text, dark cards */
+  --app-primary: 41 41 114;         /* #292972 primary, shadows and tints */
 
   --app-r-control: 12px;
   --app-r-card: 16px;
   --app-r-pop: 20px;
 
-  --app-shadow-card: 0 1px 2px rgb(var(--app-navy) / 0.04), 0 10px 28px -18px rgb(var(--app-azure) / 0.35);
-  --app-shadow-raised: 0 2px 6px rgb(var(--app-navy) / 0.06), 0 22px 44px -22px rgb(var(--app-azure) / 0.45);
+  --app-shadow-card: 0 1px 2px rgb(var(--app-navy) / 0.04), 0 10px 28px -18px rgb(var(--app-primary) / 0.35);
+  --app-shadow-raised: 0 2px 6px rgb(var(--app-navy) / 0.06), 0 22px 44px -22px rgb(var(--app-primary) / 0.45);
   --app-shadow-pop: 0 28px 56px -20px rgb(var(--app-navy) / 0.35);
-  --app-shadow-btn: 0 8px 18px -10px rgb(var(--app-azure) / 0.75);
+  --app-shadow-btn: 0 8px 18px -10px rgb(var(--app-primary) / 0.75);
 
   --app-content-max: 1120px;
   --app-reading-max: 70ch;
@@ -63,7 +65,7 @@ body {
 }
 
 ::selection {
-  background: rgb(31 181 224 / 0.28);
+  background: rgb(var(--app-primary) / 0.18);
 }
 
 /* ---------------------------------------------------- type scale (MD3 names)
@@ -214,7 +216,7 @@ body {
     box-shadow: var(--app-shadow-btn);
   }
   .v-btn--variant-flat.bg-primary:hover {
-    box-shadow: 0 10px 22px -10px rgb(var(--app-azure) / 0.85);
+    box-shadow: 0 10px 22px -10px rgb(var(--app-primary) / 0.85);
   }
   .v-btn--size-large {
     --v-btn-height: 48px;
@@ -460,7 +462,7 @@ body {
   }
   .app-bubble--current {
     border-color: rgb(var(--v-theme-primary));
-    box-shadow: 0 0 0 3px rgb(var(--app-azure) / 0.22);
+    box-shadow: 0 0 0 3px rgb(var(--app-primary) / 0.22);
   }
 
   /* Segmented pill control on v-btn-toggle. */
